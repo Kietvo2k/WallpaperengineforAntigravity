@@ -1819,6 +1819,25 @@
         padding: 0 !important;
         box-shadow: none !important;
       }
+      .agy-shell [data-agy-status-pill="1"] {
+        display: inline-flex !important;
+        width: fit-content !important;
+        max-width: 100% !important;
+        margin-top: 4px !important;
+        padding: 5px 12px !important;
+        background: ${isLight ? `rgba(255, 255, 255, ${aiAlpha})` : `rgba(${overlayRgb}, ${aiAlpha})`} !important;
+        border: 1px solid ${mainTheme.aiCardBorder || (isLight ? 'rgba(15, 23, 42, 0.12)' : 'rgba(255, 255, 255, 0.1)')} !important;
+        border-radius: ${Math.min(12, bubbleRadiusPx)}px !important;
+        box-shadow: ${isLight ? '0 2px 10px rgba(15, 23, 42, 0.08)' : '0 2px 10px rgba(0, 0, 0, 0.24)'} !important;
+        backdrop-filter: none !important;
+        box-sizing: border-box !important;
+      }
+      .agy-shell [data-agy-status-pill="1"] :is(span, button, p) {
+        color: ${isLight ? uiInk : 'rgba(241, 245, 249, 0.92)'} !important;
+      }
+      .agy-shell [data-agy-status-pill="1"][data-agy-empty="1"] {
+        display: none !important;
+      }
       .agy-shell [data-testid="agent-response"] .md-table-bleed,
       .agy-shell [data-testid="agent-response"] .md-table-host {
         width: 100% !important;
@@ -2898,6 +2917,33 @@
       }
       if (!visibleText && !hasVisibleMedia) {
         el.dataset.agyEmpty = '1';
+      }
+      let sib = el.nextElementSibling;
+      while (sib) {
+        if (sib.getAttribute('data-testid') === 'user-message' || sib.getAttribute('data-testid') === 'agent-response') {
+          break;
+        }
+        const target = sib.querySelector('[data-testid="cascade-system-message-toolbar"]') || sib;
+        if (target.dataset.agyEmpty === '1') delete target.dataset.agyEmpty;
+        const sibText = (target.innerText || '').trim();
+        let sibHasVisibleCtrl = false;
+        if (!sibText) {
+          const ctrls = target.querySelectorAll('button, svg');
+          for (let k = 0; k < ctrls.length; k++) {
+            const cr = ctrls[k].getBoundingClientRect();
+            if (cr.width > 4 && cr.height > 4) {
+              sibHasVisibleCtrl = true;
+              break;
+            }
+          }
+        }
+        if (sibText || sibHasVisibleCtrl) {
+          target.dataset.agyStatusPill = '1';
+        } else {
+          delete target.dataset.agyStatusPill;
+          target.dataset.agyEmpty = '1';
+        }
+        sib = sib.nextElementSibling;
       }
     }
   }
