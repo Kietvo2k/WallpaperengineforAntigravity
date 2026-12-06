@@ -1,0 +1,33 @@
+name: Cross-Platform CI (Windows / macOS / Linux)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-and-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ windows-latest, macos-latest, ubuntu-latest ]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Check JS Engine Syntax
+        run: |
+          node --check engine/core.js
+          node --check engine/studio.js
+      - name: Run Pure-Rust Core & Integration Tests
+        run: cargo test -- --test-threads=1
+      - name: Build Release Binaries & Lazy Payload
+        run: |
+          cargo build --release
+          ./target/release/agy-theme build
+          node --check dist/theme_payload.js
+          node --check dist/studio.js

@@ -84,7 +84,9 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     durationSec: 10,
     quality: 'balanced',
     convert: { running: false, id: '', title: '', stage: '', progress: 0, url: '', error: '' },
-    ramLabel: ''
+    ramLabel: '',
+    updateInfo: null,
+    updating: false
   });
 
   function stopWePoll() {
@@ -321,7 +323,7 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     try {
       const [umResp, weResp, stResp] = await Promise.all([
         fetch(`${base}/user_media_list`),
-        fetch(`${base}/we/list`),
+        fetch(`${base}/we/list${force ? '?refresh=1' : ''}`),
         fetch(`${base}/we/stats`)
       ]);
       if (umResp.ok) {
@@ -561,10 +563,18 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
         ? `<div style="margin-bottom:8px;padding:7px 10px;border-radius:8px;border:1px solid rgba(239,68,68,0.4);background:rgba(69,10,10,0.55);color:#fecaca;font-size:11.5px;">Lỗi: ${escapeHtml(conv.error)}</div>`
         : '');
 
-    const weCardsHtml = filtered.length === 0
+    const weCardsHtml = (!weState.installed && items.length === 0 && weState.loaded)
+      ? `
+        <div style="padding:12px;border-radius:10px;border:1px dashed rgba(56,189,248,0.4);background:rgba(14,24,42,0.55);font-size:12px;color:#e0f2fe;line-height:1.5;">
+          <div style="font-weight:600;margin-bottom:4px;">Không tìm thấy Wallpaper Engine trên máy này</div>
+          <div style="color:#a1a1aa;font-size:11.5px;margin-bottom:8px;">Không sao cả! Bạn vẫn có thể tải trực tiếp <b>Video (.mp4/.webm)</b> hoặc <b>Ảnh nền</b> từ máy lên để dùng làm nền động cho Antigravity trên Windows, macOS và Linux.</div>
+          <button id="agy-no-we-upload-btn" type="button" style="padding:5px 11px;border-radius:7px;background:${accent};color:#090d16;font-weight:600;font-size:11.5px;border:none;cursor:pointer;">+ Tải Video / Ảnh từ máy lên ngay</button>
+        </div>
+      `
+      : (filtered.length === 0
       ? `<div style="padding:14px;text-align:center;color:#a1a1aa;font-size:12px;">${weState.loaded ? 'Không tìm thấy wallpaper khớp bộ lọc.' : 'Đang quét thư viện Wallpaper Engine...'}</div>`
       : `
-        <div style="display:grid;grid-template-columns:1fr;gap:8px;max-height:290px;overflow-y:auto;padding-right:2px;">
+        <div style="display:grid;grid-template-columns:1fr;gap:10px;max-height:330px;overflow-y:auto;padding-right:2px;">
           ${filtered.map((it) => {
             const isSelected = Boolean(
               (st.weActiveId && st.weActiveId === it.id && (st.wpMode === 'video' || st.wpMode === 'web'))
@@ -573,36 +583,41 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
               || (it.directUrl && st.wpMode === 'video' && isSameMediaUrl(st.customVideo, it.directUrl))
             );
             const thumbUrl = it.previewUrl && base ? `${base}/${it.previewUrl}` : '';
+            const bannerBg = thumbUrl
+              ? `linear-gradient(180deg, rgba(0,0,0,0.12) 0%, rgba(12,13,18,0.88) 100%), url('${sanitizeCssUrl(thumbUrl)}')`
+              : 'linear-gradient(135deg, rgba(30,41,59,0.9), rgba(15,23,42,0.95))';
             const badgeText = it.kind === 'scene' ? (it.convertedUrl ? 'SCENE • MP4' : 'SCENE') : it.kind.toUpperCase();
-            const clockTag = it.hasBuiltInClock ? `<span style="font-size:9.5px;padding:1px 5px;border-radius:4px;background:rgba(245,158,11,0.2);border:1px solid rgba(245,158,11,0.4);color:#fde68a;">Có đồng hồ</span>` : '';
+            const clockTag = it.hasBuiltInClock ? `<span style="font-size:9.5px;padding:1.5px 6px;border-radius:9999px;background:rgba(245,158,11,0.28);border:1px solid rgba(251,191,36,0.5);color:#fef08a;font-weight:600;">Có đồng hồ</span>` : '';
             let actionBtn = '';
             if (it.kind === 'video' || it.kind === 'web' || it.convertedUrl) {
               actionBtn = `
                 <div style="display:flex;gap:5px;flex-shrink:0;">
-                  <button type="button" class="agy-we-apply-btn" data-id="${escapeHtml(it.id)}" style="padding:4px 9px;border-radius:7px;border:1px solid ${accent};background:${isSelected ? accent : 'rgba(255,255,255,0.08)'};color:${isSelected ? '#090d16' : '#f4f4f5'};font-size:11px;font-weight:600;cursor:pointer;">${isSelected ? 'Đang dùng' : 'Áp dụng'}</button>
+                  <button type="button" class="agy-we-apply-btn" data-id="${escapeHtml(it.id)}" style="padding:4px 10px;border-radius:7px;border:1px solid ${accent};background:${isSelected ? accent : 'rgba(255,255,255,0.08)'};color:${isSelected ? '#090d16' : '#f4f4f5'};font-size:11px;font-weight:600;cursor:pointer;">${isSelected ? 'Đang dùng ✓' : 'Áp dụng'}</button>
                   ${it.kind === 'scene' ? `<button type="button" class="agy-we-convert-btn" data-id="${escapeHtml(it.id)}" ${conv.running ? 'disabled' : ''} title="Quay lại vòng lặp" style="padding:4px 7px;border-radius:7px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.05);color:#d4d4d8;font-size:11px;cursor:pointer;">↻</button>` : ''}
                 </div>
               `;
             } else {
               const canConv = weState.exeFound && weState.ffmpegFound && !conv.running;
-              actionBtn = `<button type="button" class="agy-we-convert-btn" data-id="${escapeHtml(it.id)}" ${canConv ? '' : 'disabled'} style="padding:4px 9px;border-radius:7px;border:1px solid rgba(251,191,36,0.45);background:rgba(245,158,11,0.16);color:#fde68a;font-size:11px;font-weight:500;cursor:${canConv ? 'pointer' : 'not-allowed'};opacity:${canConv ? '1' : '0.45'};flex-shrink:0;">Quay ${weState.durationSec}s</button>`;
+              actionBtn = `<button type="button" class="agy-we-convert-btn" data-id="${escapeHtml(it.id)}" ${canConv ? '' : 'disabled'} style="padding:4px 10px;border-radius:7px;border:1px solid rgba(251,191,36,0.45);background:rgba(245,158,11,0.18);color:#fde68a;font-size:11px;font-weight:500;cursor:${canConv ? 'pointer' : 'not-allowed'};opacity:${canConv ? '1' : '0.45'};flex-shrink:0;">Quay ${weState.durationSec}s → MP4</button>`;
             }
             return `
-              <div style="display:flex;align-items:center;gap:10px;padding:7px;border-radius:10px;border:${isSelected ? `1.5px solid ${accent}` : '1px solid rgba(255,255,255,0.1)'};background:rgba(10,12,18,0.85);">
-                <div style="width:62px;height:44px;border-radius:7px;flex-shrink:0;background:rgba(24,28,40,0.9) ${thumbUrl ? `url('${sanitizeCssUrl(thumbUrl)}') center/cover no-repeat` : ''};border:1px solid rgba(255,255,255,0.1);"></div>
-                <div style="flex:1;min-width:0;">
-                  <div style="font-size:12px;font-weight:600;color:#ffffff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(it.title)}</div>
-                  <div style="display:flex;align-items:center;gap:5px;margin-top:3px;flex-wrap:wrap;">
-                    <span style="font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:4px;background:rgba(255,255,255,0.09);color:#d4d4d8;">${badgeText}</span>
+              <div style="border-radius:11px;border:${isSelected ? `1.5px solid #f4f4f5` : '1px solid rgba(255,255,255,0.14)'};background:rgba(12,13,18,0.92);overflow:hidden;display:flex;flex-direction:column;">
+                <div style="height:76px;width:100%;background-image:${bannerBg};background-size:cover;background-position:center;background-repeat:no-repeat;position:relative;display:flex;align-items:flex-end;padding:8px 12px;">
+                  <div style="position:absolute;top:7px;left:9px;display:flex;gap:5px;align-items:center;">
+                    <span style="font-size:9.5px;font-weight:700;padding:1.5px 6px;border-radius:9999px;background:rgba(9,11,18,0.78);border:1px solid rgba(255,255,255,0.2);color:#e4e4e7;">${badgeText}</span>
                     ${clockTag}
                   </div>
+                  <span style="position:relative;z-index:2;font-size:13px;font-weight:600;color:#ffffff;text-shadow:0 1px 6px rgba(0,0,0,0.9);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;">${escapeHtml(it.title)}</span>
                 </div>
-                ${actionBtn}
+                <div style="padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <span style="font-size:11px;color:#a1a1aa;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.kind === 'web' ? 'Web iframe • Độc lập Desktop' : (it.kind === 'video' ? 'Video stream • Độc lập Desktop' : (it.convertedUrl ? 'MP4 vòng lặp sẵn sàng' : 'Scene 3D/Shader • Cần quay MP4'))}</span>
+                  ${actionBtn}
+                </div>
               </div>
             `;
           }).join('')}
         </div>
-      `;
+      `);
 
     const savedVideos = getMediaLibrary('video');
     const savedImages = getMediaLibrary('image');
@@ -617,11 +632,14 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
             <button type="button" class="agy-mode-pick" data-mode="${m}" style="flex:1;padding:6px 8px;border-radius:8px;font-size:12px;font-weight:${st.wpMode === m ? '600' : '400'};cursor:pointer;border:1px solid ${st.wpMode === m ? accent : 'rgba(255,255,255,0.12)'};background:${st.wpMode === m ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.28)'};color:${st.wpMode === m ? '#ffffff' : '#a1a1aa'};">${l}</button>
           `).join('')}
         </div>
-        <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <div style="display:flex;gap:8px;margin-bottom:8px;">
           <label style="flex:1;text-align:center;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);color:#f4f4f5;font-size:12px;cursor:pointer;">
             + Tải Ảnh / Video dài (tới 500 MB)
             <input id="agy-wp-upload" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,video/*" style="display:none;" />
           </label>
+        </div>
+        <div style="margin-bottom:10px;padding:7px 10px;border-radius:8px;border:1px solid rgba(245,158,11,0.3);background:rgba(245,158,11,0.09);color:#fde68a;font-size:11px;line-height:1.45;">
+          ⚠ <b>Lưu ý tài nguyên:</b> Video 4K/60fps, video dung lượng lớn (&gt;50 MB) hoặc WebGL nặng có thể tăng mức dùng GPU/pin trên máy cấu hình thấp. Khuyên bật <b>Eco Mode</b> bên dưới (hoặc dùng <b>Safe Mode</b> nếu thấy giật).
         </div>
         ${toggleRow('agy-wp-toggle', 'Bật hình nền tùy chỉnh', '', st.wpEnabled, accent)}
         ${toggleRow('agy-eco-blur-toggle', 'Eco Mode: Tự dừng video khi chuyển app khác', 'Giảm GPU về 0% khi bạn rời cửa sổ Antigravity', st.ecoPauseOnBlur, accent)}
@@ -654,14 +672,23 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
       `)}
 
       ${cardBox('Theme Presets & Media đã lưu', '', `
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:${savedList.length && !isWeb ? '10px' : '0'};">
+        <div style="display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:${savedList.length && !isWeb ? '12px' : '0'};">
           ${THEME_KEYS.map((name) => {
             const th = THEMES[name];
             const sel = name === st.themeName && !st.customVideo && !st.customWp && !st.customWeb;
+            const wpThumb = resolveMediaUrl(th.wallpaper);
+            const thumbBg = wpThumb
+              ? `linear-gradient(180deg, rgba(0,0,0,0.12) 0%, rgba(12,13,18,0.88) 100%), url('${sanitizeCssUrl(wpThumb)}')`
+              : (th.pureBg || th.bg);
             return `
-              <button type="button" class="agy-preset-pick" data-name="${escapeHtml(name)}" style="text-align:left;padding:9px 10px;border-radius:9px;border:${sel ? `1.5px solid ${accent}` : '1px solid rgba(255,255,255,0.12)'};background:rgba(10,12,18,0.85);cursor:pointer;">
-                <div style="font-size:12px;font-weight:600;color:#ffffff;">${escapeHtml(name)}</div>
-                <div style="font-size:10.5px;color:#a1a1aa;margin-top:2px;">${th.wallpaperVideo ? 'Live Video' : 'Static Preset'}</div>
+              <button type="button" class="agy-preset-pick" data-name="${escapeHtml(name)}" style="text-align:left;padding:0;border-radius:11px;border:${sel ? '1.5px solid #f4f4f5' : '1px solid rgba(255,255,255,0.14)'};background:rgba(12,13,18,0.92);overflow:hidden;cursor:pointer;display:flex;flex-direction:column;width:100%;">
+                <div style="height:72px;width:100%;background-image:${thumbBg};background-size:cover;background-position:${th.bgPosition || 'center'};background-repeat:no-repeat;position:relative;display:flex;align-items:flex-end;padding:8px 12px;">
+                  <span style="font-size:13.5px;font-weight:600;color:#ffffff;text-shadow:0 1px 6px rgba(0,0,0,0.85);">${escapeHtml(name)}</span>
+                </div>
+                <div style="padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;">
+                  <span style="font-size:11.5px;color:#a1a1aa;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(th.concept || (th.wallpaperVideo ? 'Live Video' : 'Static Preset'))}</span>
+                  <span style="flex-shrink:0;">${sel ? CHECK_SVG : ''}</span>
+                </div>
               </button>
             `;
           }).join('')}
@@ -699,11 +726,18 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
       body.querySelector('#agy-blur-slider-val').textContent = `${v}px`;
       applyTheme({ glassBlur: v }, { debounceSave: true });
     });
+    body.querySelector('#agy-no-we-upload-btn')?.addEventListener('click', () => {
+      body.querySelector('#agy-wp-upload')?.click();
+    });
     body.querySelector('#agy-wp-upload')?.addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       const isVideo = (file.type && file.type.startsWith('video/')) || /\.(mp4|webm|mov|m4v)$/i.test(file.name || '');
-      setStatusMsg(isVideo ? 'Đang stream nạp video lên máy chủ cục bộ...' : 'Đang nén WebP & nạp ảnh...');
+      const mb = (file.size / (1024 * 1024)).toFixed(1);
+      const heavyWarn = (isVideo && file.size > 35 * 1024 * 1024)
+        ? ` ⚠ File lớn (${mb} MB) có thể tốn GPU/pin — nên bật Eco Mode.`
+        : '';
+      setStatusMsg((isVideo ? `Đang stream nạp video (${mb} MB)...` : 'Đang nén WebP & nạp ảnh...') + heavyWarn);
       const prepared = isVideo ? file : await compressWallpaperImageFile(file, 2560);
       const uploaded = await uploadMediaToServer(prepared, isVideo ? 'custom.mp4' : 'custom.webp');
       if (uploaded && uploaded.url) {
@@ -1015,6 +1049,20 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
         </div>
       `)}
 
+      ${cardBox('Tự động cập nhật (Auto-Update + Rollback)', 'Tự động sao lưu config & dist trước khi cập nhật; tự hoàn tác nếu gặp lỗi để không xung đột Antigravity.', `
+        <div id="agy-upd-info" style="font-size:11.5px;color:#d4d4d8;margin-bottom:8px;line-height:1.45;">
+          ${weState.updateInfo
+            ? (weState.updateInfo.updateAvailable
+              ? `Có phiên bản mới <b>${escapeHtml(weState.updateInfo.remoteCommit || '')}</b> (hiện tại: ${escapeHtml(weState.updateInfo.currentCommit || '')}) — ${escapeHtml(weState.updateInfo.latestSummary || '')}`
+              : (weState.updateInfo.reason ? escapeHtml(weState.updateInfo.reason) : `Đang ở bản mới nhất (${escapeHtml(weState.updateInfo.currentCommit || weState.updateInfo.version || 'v1')}) ✓`))
+            : 'Bấm "Kiểm tra bản mới" để đối chiếu với GitHub.'}
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button id="agy-upd-check" type="button" ${weState.updating ? 'disabled' : ''} style="flex:1;padding:6px;border-radius:7px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);color:#f4f4f5;font-size:11.5px;cursor:pointer;">Kiểm tra bản mới</button>
+          <button id="agy-upd-apply" type="button" ${(weState.updating || !(weState.updateInfo && weState.updateInfo.updateAvailable)) ? 'disabled' : ''} style="flex:1;padding:6px;border-radius:7px;background:${(weState.updateInfo && weState.updateInfo.updateAvailable) ? accent : 'rgba(255,255,255,0.06)'};color:${(weState.updateInfo && weState.updateInfo.updateAvailable) ? '#090d16' : '#71717a'};font-weight:600;font-size:11.5px;border:none;cursor:${(weState.updateInfo && weState.updateInfo.updateAvailable) ? 'pointer' : 'not-allowed'};">Cập nhật an toàn</button>
+        </div>
+      `)}
+
       ${cardBox('Sao lưu JSON & Khôi phục', '', `
         <div style="display:flex;gap:6px;margin-bottom:8px;">
           <button id="agy-exp-json" type="button" style="flex:1;padding:6px;border-radius:7px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#f4f4f5;font-size:11.5px;cursor:pointer;">Export JSON</button>
@@ -1053,6 +1101,43 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
       applyTheme({ customGreetings: lines });
       syncEmptyGreeting();
       setStatusMsg(`Đã lưu ${lines.length} câu chào ✓`);
+    });
+    body.querySelector('#agy-upd-check')?.addEventListener('click', async () => {
+      const b = mediaBase();
+      if (!b) return;
+      setStatusMsg('Đang kiểm tra bản cập nhật từ GitHub...');
+      try {
+        const resp = await fetch(`${b}/we/update_check`);
+        const info = await resp.json();
+        weState.updateInfo = info;
+        setStatusMsg(info.updateAvailable ? `Có bản cập nhật mới (${info.remoteCommit})!` : 'Đang dùng bản mới nhất ✓');
+        renderActiveTab();
+      } catch (err) {
+        setStatusMsg(`Lỗi kiểm tra cập nhật: ${err.message}`);
+      }
+    });
+    body.querySelector('#agy-upd-apply')?.addEventListener('click', async () => {
+      const b = mediaBase();
+      if (!b) return;
+      weState.updating = true;
+      setStatusMsg('Đang sao lưu & cập nhật an toàn (có Auto-Rollback)...');
+      renderActiveTab();
+      try {
+        const resp = await fetch(`${b}/we/update_apply`, { method: 'POST' });
+        const info = await resp.json();
+        weState.updating = false;
+        if (info && info.ok) {
+          weState.updateInfo = { ...weState.updateInfo, updateAvailable: false, currentCommit: info.newCommit };
+          setStatusMsg(info.message || 'Cập nhật hoàn tất ✓');
+        } else {
+          setStatusMsg(`Cập nhật thất bại${info && info.rolledBack ? ' (đã tự Rollback an toàn)' : ''}: ${(info && info.error) || 'Unknown error'}`);
+        }
+        renderActiveTab();
+      } catch (err) {
+        weState.updating = false;
+        setStatusMsg(`Lỗi cập nhật: ${err.message}`);
+        renderActiveTab();
+      }
     });
     body.querySelector('#agy-exp-json')?.addEventListener('click', () => {
       const json = JSON.stringify(getState(), null, 2);

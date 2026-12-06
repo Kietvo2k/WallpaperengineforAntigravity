@@ -82,6 +82,23 @@ bash scripts/install-unix.sh
 
 *(Note: Direct Wallpaper Engine Scene capture uses Win32 `PrintWindow` on Windows; Video/Image/Web custom themes work cross-platform.)*
 
+#### Option 3: Docker (Windows / macOS / Linux)
+
+```bash
+# 1. Start Antigravity with --remote-debugging-port=0 (or 9222)
+# 2. Point AGY_HOST_CDP_DIR to your host Antigravity config folder containing DevToolsActivePort:
+#    Windows PowerShell: $env:AGY_HOST_CDP_DIR="$env:APPDATA\antigravity"
+#    macOS:              export AGY_HOST_CDP_DIR="$HOME/Library/Application Support/antigravity"
+#    Linux:              export AGY_HOST_CDP_DIR="$HOME/.config/antigravity"
+docker compose up -d --build
+```
+
+#### Safe Auto-Update (with Automatic Rollback)
+
+- **In UI:** Open **Theme Studio → Hiệu ứng → Tự động cập nhật** → click **Kiểm tra bản mới** / **Cập nhật an toàn**.
+- **In CLI:** `.\target\release\agy-theme.exe update --check` or `.\target\release\agy-theme.exe update`.
+- Automatically backs up `theme_config.json` & `dist/`, validates the new build, and rolls back automatically on any error so Antigravity never breaks.
+
 ---
 
 ### How to Use
@@ -192,6 +209,23 @@ bash scripts/install-unix.sh
 ```
 
 *(Lưu ý: tính năng quay Scene trực tiếp từ Wallpaper Engine dùng Win32 `PrintWindow` nên hỗ trợ trên Windows; các tính năng Ảnh tĩnh / Video / Web / Theme Studio hoạt động đa nền tảng.)*
+
+#### Cách 3: Chạy bằng Docker (Windows / macOS / Linux)
+
+```bash
+# 1. Mở Antigravity với cờ --remote-debugging-port=0 (hoặc 9222)
+# 2. Đặt AGY_HOST_CDP_DIR trỏ tới thư mục chứa DevToolsActivePort trên máy thật:
+#    Windows PowerShell: $env:AGY_HOST_CDP_DIR="$env:APPDATA\antigravity"
+#    macOS:              export AGY_HOST_CDP_DIR="$HOME/Library/Application Support/antigravity"
+#    Linux:              export AGY_HOST_CDP_DIR="$HOME/.config/antigravity"
+docker compose up -d --build
+```
+
+#### Tự động cập nhật an toàn (Auto-Update + Rollback)
+
+- **Trên giao diện:** Mở **Theme Studio → tab Hiệu ứng → Tự động cập nhật** → bấm **Kiểm tra bản mới** / **Cập nhật an toàn**.
+- **Qua CLI:** `.\target\release\agy-theme.exe update --check` hoặc `.\target\release\agy-theme.exe update`.
+- Tự động sao lưu `theme_config.json` và `dist/`, kiểm thử build payload mới rồi hot-reload; nếu phát sinh bất kỳ lỗi nào sẽ **tự rollback nguyên trạng** để không bao giờ xung đột với Antigravity.
 
 ---
 

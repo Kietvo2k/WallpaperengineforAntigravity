@@ -7,6 +7,7 @@ pub mod md5;
 pub mod media;
 pub mod paths;
 pub mod sys;
+pub mod updater;
 pub mod we;
 pub mod ws;
 

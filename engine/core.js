@@ -1680,7 +1680,7 @@
     const aiAlpha = (Math.max(25, Math.min(95, Number(st.aiCardOpacity) || 72)) / 100).toFixed(2);
     const sideAlpha = (Math.max(20, Math.min(95, Number(st.sidebarOpacity) || 68)) / 100).toFixed(2);
     const chatFontPx = Math.max(13, Math.min(18, Number(st.chatFontSize) || 14));
-    const compMaxW = st.composerWidth === 'compact' ? '680px' : (st.composerWidth === 'wide' ? '100%' : '860px');
+    const compMaxW = st.composerWidth === 'compact' ? '680px' : (st.composerWidth === 'wide' ? '100%' : '100%');
 
     const sidebarBg = `rgba(${overlayRgb}, ${sideAlpha})`;
     const sidebarHoverBg = mainTheme.sidebarHoverBg || 'rgba(255, 255, 255, 0.08)';
@@ -2066,9 +2066,10 @@
         background: ${inputOuterBorder} !important;
         border-radius: ${compRadiusPx}px !important;
         padding: 1.5px !important;
+        width: 100% !important;
         max-width: ${compMaxW} !important;
-        margin-left: auto !important;
-        margin-right: auto !important;
+        box-sizing: border-box !important;
+        ${st.composerWidth === 'compact' ? 'margin-left: auto !important; margin-right: auto !important;' : ''}
         box-shadow: ${st.composerGlow ? `0 6px 24px rgba(0, 0, 0, 0.5), 0 0 16px ${bubbleTheme.glow}` : '0 4px 14px rgba(0, 0, 0, 0.4)'} !important;
         position: relative !important;
       }

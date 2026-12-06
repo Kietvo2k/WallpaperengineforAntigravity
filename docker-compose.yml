@@ -1,0 +1,26 @@
+services:
+  agy-theme-studio:
+    build: .
+    container_name: agy-theme-studio
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:47821:47821"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      # Connects to Antigravity running on the host (Windows / macOS / Linux)
+      - AGY_CDP_HOST=host.docker.internal
+      # Option A: Mount DevToolsActivePort (recommended)
+      - AGY_PORT_FILE=/host-cdp/DevToolsActivePort
+      # Option B: Or uncomment and set fixed port if launching Antigravity with --remote-debugging-port=9222
+      # - AGY_CDP_PORT=9222
+      - AGY_MEDIA_PORT=47821
+    volumes:
+      # Persist user uploads and settings across container restarts
+      - ./themes/user_media:/app/themes/user_media
+      - ./theme_config.json:/app/theme_config.json
+      # Mount your host Antigravity config folder containing DevToolsActivePort:
+      # Windows: ${APPDATA}/antigravity:/host-cdp:ro
+      # macOS:   ${HOME}/Library/Application Support/antigravity:/host-cdp:ro
+      # Linux:   ${HOME}/.config/antigravity:/host-cdp:ro
+      - ${AGY_HOST_CDP_DIR:-./.empty_cdp}:/host-cdp:ro

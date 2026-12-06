@@ -1,10 +1,10 @@
-use crate::paths::read_port_info;
+use crate::paths::{cdp_host, read_port_info};
 use crate::ws::{WsClient, WsEvent};
 use crate::Result;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream};
+use std::net::{TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Deserialize)]
@@ -72,9 +72,13 @@ pub const INSPECT_EXPR: &str = r#"(() => {
 pub const REMOVE_THEME_EXPR: &str =
     "window.__ANTIGRAVITY_REMOVE_CUSTOM_THEME__ && window.__ANTIGRAVITY_REMOVE_CUSTOM_THEME__();";
 
-/// Zero-dependency HTTP/1.1 GET for local CDP endpoints (`http://127.0.0.1:<port>/json`).
+/// Zero-dependency HTTP/1.1 GET for local/Docker CDP endpoints (`http://<cdp_host>:<port>/json`).
 pub fn fetch_targets(port: u16, timeout: Duration) -> Result<Vec<CdpTarget>> {
-    let addr: SocketAddr = ([127, 0, 0, 1], port).into();
+    let host = cdp_host();
+    let addr = format!("{host}:{port}")
+        .to_socket_addrs()?
+        .next()
+        .ok_or_else(|| format!("Cannot resolve CDP host {host}:{port}"))?;
     let mut stream = TcpStream::connect_timeout(&addr, timeout)?;
     stream.set_read_timeout(Some(timeout))?;
     stream.set_write_timeout(Some(timeout))?;

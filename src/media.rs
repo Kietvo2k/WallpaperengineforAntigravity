@@ -6,6 +6,7 @@ use crate::config::{read_config, save_config_merge};
 use crate::md5::{md5_file_streaming, Md5};
 use crate::paths::AppPaths;
 use crate::sys::trim_working_set;
+use crate::updater;
 use crate::we;
 use crate::Result;
 use serde_json::{json, Map, Value};
@@ -1111,8 +1112,26 @@ fn handle_connection(mut stream: TcpStream, paths: &Arc<AppPaths>, md5_cache: &M
     }
 
     if method == "GET" && pathname == "/we/list" {
-        let val = we::build_we_list_json(paths);
+        let force_refresh = parse_query_param(query, "refresh")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+        let val = we::build_we_list_json_opts(paths, force_refresh);
         return send_json(&mut stream, "200 OK", &val);
+    }
+
+    if method == "GET" && pathname == "/we/update_check" {
+        let val = updater::check_for_update(paths);
+        return send_json(&mut stream, "200 OK", &val);
+    }
+
+    if method == "POST" && pathname == "/we/update_apply" {
+        let val = updater::apply_safe_update(paths);
+        let status = if val.get("ok").and_then(Value::as_bool).unwrap_or(false) {
+            "200 OK"
+        } else {
+            "400 Bad Request"
+        };
+        return send_json(&mut stream, status, &val);
     }
 
     if method == "GET" && pathname == "/we/convert_status" {

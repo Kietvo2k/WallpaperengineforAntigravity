@@ -281,6 +281,7 @@ fn we_http_scan_list_preview_file_traversal_stats_reset_and_convert_errors() {
     fs::write(bad_dir.join("project.json"), b"{not valid json").unwrap();
 
     // Point config wePath to fake_we
+    agy_theme::we::invalidate_we_cache();
     let paths = Arc::new(AppPaths::discover(Some(root)));
     let mut cfg = Map::new();
     cfg.insert("wePath".into(), json!(we_dir.to_string_lossy().to_string()));
@@ -696,16 +697,17 @@ fn builder_compact_js_preserves_code_semantics() {
     assert!(compacted.contains(r#"const regex = /https?:\/\/127\.0\.0\.1:\d+/;"#));
     assert!(compacted.contains("return a + b;"));
 
-    // Verify compacted JS is syntactically valid with node --check
+    // Verify compacted JS is syntactically valid with node --check (when Node.js is installed)
     let tmp = TempDirGuard::new("agy_core_compact");
     let js_path = tmp.path().join("sample.js");
     fs::write(&js_path, &compacted).unwrap();
-    let status = std::process::Command::new("node")
+    if let Ok(status) = std::process::Command::new("node")
         .arg("--check")
         .arg(&js_path)
         .status()
-        .expect("run node --check");
-    assert!(status.success(), "compact_js output failed node --check");
+    {
+        assert!(status.success(), "compact_js output failed node --check");
+    }
 }
 
 #[test]

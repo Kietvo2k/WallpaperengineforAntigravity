@@ -4,6 +4,7 @@ use agy_theme::daemon::{run as run_daemon, DaemonOptions};
 use agy_theme::installer::{install, print_status, start_daemon, stop_daemon, uninstall};
 use agy_theme::paths::AppPaths;
 use agy_theme::sys::process_memory_stats;
+use agy_theme::updater::{apply_safe_update, check_for_update};
 use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -29,6 +30,8 @@ COMMANDS:
   uninstall   Remove auto-start, stop daemon, and restore Antigravity default UI
   verify      Live CDP inspection (themeActive, zero live blur, zero :has(), sidebar trigger)
   themes      List all configured presets in themes/themes.json
+  update      Check or safely apply GitHub updates with automatic pre-update backup & rollback
+                [--check]
 
 GLOBAL OPTIONS:
   --root <dir>    Override repository root directory (default: auto-detected)
@@ -186,6 +189,23 @@ fn run_cli() -> Result<ExitCode, String> {
                 println!("  - {} [{}] — {}", item.name, tags.join(", "), item.concept);
             }
             Ok(ExitCode::SUCCESS)
+        }
+        "update" => {
+            let check_only = rest.iter().any(|a| a == "--check");
+            let res = if check_only {
+                check_for_update(&paths)
+            } else {
+                apply_safe_update(&paths)
+            };
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&res).unwrap_or_else(|_| res.to_string())
+            );
+            if res.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
+                Ok(ExitCode::SUCCESS)
+            } else {
+                Ok(ExitCode::FAILURE)
+            }
         }
         other => Err(format!("Unknown command '{other}'. Run 'agy-theme --help' for usage.")),
     }

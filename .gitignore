@@ -1,5 +1,6 @@
 # Build & runtime outputs
 .backup_pre_we/
+.update_backup/
 dist/
 target/
 *.exe

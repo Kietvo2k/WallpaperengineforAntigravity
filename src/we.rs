@@ -59,6 +59,18 @@ pub struct ConvertStatus {
 
 static CONVERT_STATE: OnceLock<Arc<Mutex<ConvertStatus>>> = OnceLock::new();
 static CONVERT_CANCEL: AtomicBool = AtomicBool::new(false);
+static FFMPEG_CACHE: OnceLock<Option<PathBuf>> = OnceLock::new();
+static WE_SCAN_CACHE: OnceLock<Mutex<Option<(Instant, PathBuf, Option<String>, WeEnvironment, Vec<WeItem>)>>> =
+    OnceLock::new();
+
+const WE_CACHE_TTL: Duration = Duration::from_secs(15);
+
+pub fn invalidate_we_cache() {
+    if let Some(lock) = WE_SCAN_CACHE.get() {
+        let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        *guard = None;
+    }
+}
 
 fn convert_state() -> &'static Arc<Mutex<ConvertStatus>> {
     CONVERT_STATE.get_or_init(|| Arc::new(Mutex::new(ConvertStatus::default())))
@@ -91,17 +103,22 @@ pub fn cancel_convert() -> Value {
 }
 
 fn find_ffmpeg() -> Option<PathBuf> {
-    let mut cmd = Command::new("ffmpeg");
-    cmd.arg("-version")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
-    if cmd.status().is_ok_and(|s| s.success()) {
-        return Some(PathBuf::from("ffmpeg"));
-    }
-    None
+    FFMPEG_CACHE
+        .get_or_init(|| {
+            let mut cmd = Command::new("ffmpeg");
+            cmd.arg("-version")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            #[cfg(windows)]
+            cmd.creation_flags(CREATE_NO_WINDOW);
+            if cmd.status().is_ok_and(|s| s.success()) {
+                Some(PathBuf::from("ffmpeg"))
+            } else {
+                None
+            }
+        })
+        .clone()
 }
 
 fn parse_steam_library_folders(vdf_path: &Path) -> Vec<PathBuf> {
@@ -346,12 +363,14 @@ fn infer_we_kind(raw_type: &str, file: &str) -> String {
 }
 
 fn find_converted_url(user_media_dir: &Path, id: &str) -> Option<String> {
-    let prefix = format!("we_{id}_");
+    let prefix_v2 = format!("we_{id}__");
+    let prefix_v1 = format!("we_{id}_");
     let entries = fs::read_dir(user_media_dir).ok()?;
     let mut best: Option<(u128, String)> = None;
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if !name.starts_with(&prefix) {
+        let matched = name.starts_with(&prefix_v2) || name.starts_with(&prefix_v1);
+        if !matched {
             continue;
         }
         let lower = name.to_ascii_lowercase();
@@ -472,6 +491,34 @@ fn scan_dir_items(
     }
 }
 
+pub fn scan_we_items_cached(paths: &AppPaths, force_refresh: bool) -> (WeEnvironment, Vec<WeItem>) {
+    let env_we_dir = std::env::var("AGY_WE_DIR").ok();
+    let cache = WE_SCAN_CACHE.get_or_init(|| Mutex::new(None));
+    if !force_refresh {
+        let guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((ts, cached_root, cached_env_dir, env, items)) = guard.as_ref() {
+            if ts.elapsed() < WE_CACHE_TTL
+                && *cached_root == paths.root
+                && *cached_env_dir == env_we_dir
+            {
+                return (env.clone(), items.clone());
+            }
+        }
+    }
+    let (env, items) = scan_we_items(paths);
+    {
+        let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+        *guard = Some((
+            Instant::now(),
+            paths.root.clone(),
+            env_we_dir,
+            env.clone(),
+            items.clone(),
+        ));
+    }
+    (env, items)
+}
+
 pub fn scan_we_items(paths: &AppPaths) -> (WeEnvironment, Vec<WeItem>) {
     let env = discover_we_env(paths);
     let mut items = Vec::new();
@@ -494,8 +541,8 @@ pub fn scan_we_items(paths: &AppPaths) -> (WeEnvironment, Vec<WeItem>) {
     (env, items)
 }
 
-pub fn build_we_list_json(paths: &AppPaths) -> Value {
-    let (env, items) = scan_we_items(paths);
+pub fn build_we_list_json_opts(paths: &AppPaths, force_refresh: bool) -> Value {
+    let (env, items) = scan_we_items_cached(paths, force_refresh);
     let json_items: Vec<Value> = items
         .iter()
         .map(|it| {
@@ -533,8 +580,12 @@ pub fn build_we_list_json(paths: &AppPaths) -> Value {
     })
 }
 
+pub fn build_we_list_json(paths: &AppPaths) -> Value {
+    build_we_list_json_opts(paths, false)
+}
+
 pub fn find_we_item(paths: &AppPaths, id: &str) -> Option<(WeEnvironment, WeItem)> {
-    let (env, items) = scan_we_items(paths);
+    let (env, items) = scan_we_items_cached(paths, false);
     items.into_iter().find(|it| it.id == id).map(|it| (env, it))
 }
 
@@ -686,6 +737,7 @@ pub fn start_scene_convert(
                 fps,
                 crf,
             );
+            invalidate_we_cache();
             crate::sys::trim_working_set();
             let mut st = convert_state().lock().unwrap_or_else(|e| e.into_inner());
             st.running = false;
@@ -1016,7 +1068,7 @@ fn run_scene_capture(
 
     fs::create_dir_all(&paths.user_media_dir)?;
     let slug = slugify(&item.title);
-    let final_name = format!("we_{}_{}.mp4", item.id, slug);
+    let final_name = format!("we_{}__{}.mp4", item.id, slug);
     let final_path = paths.user_media_dir.join(&final_name);
     let tmp_path = paths.user_media_dir.join(format!(".{final_name}.tmp.mp4"));
 
@@ -1133,11 +1185,11 @@ fn run_scene_capture(
     }
 
     // Remove older conversions for the same WE item to avoid duplicates
-    let prefix = format!("we_{}_", item.id);
+    let prefix_v2 = format!("we_{}__", item.id);
     if let Ok(entries) = fs::read_dir(&paths.user_media_dir) {
         for entry in entries.flatten() {
             let n = entry.file_name().to_string_lossy().into_owned();
-            if n.starts_with(&prefix) && n != final_name {
+            if n.starts_with(&prefix_v2) && n != final_name {
                 let _ = fs::remove_file(entry.path());
             }
         }

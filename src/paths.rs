@@ -147,13 +147,20 @@ pub fn resolve_port_file() -> PathBuf {
 fn default_port_file_candidates() -> Vec<PathBuf> {
     #[cfg(windows)]
     {
-        let base = env::var_os("APPDATA")
+        let roaming = env::var_os("APPDATA")
             .map(PathBuf::from)
             .or_else(|| env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("AppData").join("Roaming")))
             .unwrap_or_else(|| PathBuf::from("."));
+        let local = env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .or_else(|| env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("AppData").join("Local")))
+            .unwrap_or_else(|| PathBuf::from("."));
         vec![
-            base.join("antigravity").join("DevToolsActivePort"),
-            base.join("Antigravity").join("DevToolsActivePort"),
+            roaming.join("antigravity").join("DevToolsActivePort"),
+            roaming.join("Antigravity").join("DevToolsActivePort"),
+            roaming.join("antigravity-ide").join("DevToolsActivePort"),
+            local.join("antigravity").join("DevToolsActivePort"),
+            local.join("Antigravity").join("DevToolsActivePort"),
         ]
     }
     #[cfg(target_os = "macos")]
@@ -184,7 +191,26 @@ fn default_port_file_candidates() -> Vec<PathBuf> {
     }
 }
 
+pub fn cdp_host() -> String {
+    env::var("AGY_CDP_HOST")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "127.0.0.1".to_string())
+}
+
 pub fn read_port_info() -> Option<PortInfo> {
+    if let Some(explicit_port) = env::var("AGY_CDP_PORT")
+        .ok()
+        .and_then(|v| v.trim().parse::<u16>().ok())
+        .filter(|&p| p > 0)
+    {
+        return Some(PortInfo {
+            port: explicit_port,
+            token: String::new(),
+            port_file: PathBuf::from(format!("env:AGY_CDP_PORT={explicit_port}")),
+        });
+    }
     let port_file = resolve_port_file();
     let content = fs::read_to_string(&port_file).ok()?;
     let mut lines = content
