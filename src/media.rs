@@ -14,14 +14,15 @@ use std::fs::{self, File};
 use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const MAX_UPLOAD_BYTES: u64 = 100 * 1024 * 1024;
+const MAX_UPLOAD_BYTES: u64 = 500 * 1024 * 1024;
 const MAX_JSON_BODY: usize = 64 * 1024;
 const STREAM_CHUNK: usize = 64 * 1024;
+static UPLOAD_SEQ: AtomicU64 = AtomicU64::new(1);
 
 pub type Md5Cache = Arc<Mutex<HashMap<String, (u64, u64, String)>>>;
 
@@ -239,7 +240,7 @@ fn normalize_user_media_file_name(url_or_name: &str) -> String {
 fn cached_file_md5(path: &Path, size: u64, mtime: u64, cache: &Md5Cache) -> Result<String> {
     let key = path.to_string_lossy().into_owned();
     {
-        let guard = cache.lock().unwrap();
+        let guard = cache.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((sz, mt, hash)) = guard.get(&key) {
             if *sz == size && *mt == mtime {
                 return Ok(hash.clone());
@@ -248,7 +249,7 @@ fn cached_file_md5(path: &Path, size: u64, mtime: u64, cache: &Md5Cache) -> Resu
     }
     let hash = md5_file_streaming(path)?;
     {
-        let mut guard = cache.lock().unwrap();
+        let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
         if guard.len() > 500 {
             guard.clear();
         }
@@ -400,11 +401,10 @@ fn parse_query_param(query: &str, target_key: &str) -> Option<String> {
 }
 
 fn resolve_safe_subpath(base_dir: &Path, rel: &str) -> Option<PathBuf> {
-    let decoded = percent_decode(rel, false);
-    if decoded.is_empty() || decoded.contains('\0') {
+    if rel.is_empty() || rel.contains('\0') {
         return None;
     }
-    let rel_path = Path::new(&decoded);
+    let rel_path = Path::new(rel);
     for comp in rel_path.components() {
         match comp {
             Component::Normal(_) => {}
@@ -552,7 +552,7 @@ fn handle_upload(
                 return send_json(
                     stream,
                     "413 Payload Too Large",
-                    &json!({ "error": "File too large (max 100MB)" }),
+                    &json!({ "error": "File too large (max 500MB)" }),
                 );
             }
         }
@@ -562,10 +562,11 @@ fn handle_upload(
     let raw_name = parse_query_param(query, "name").unwrap_or_else(|| "custom_media.bin".into());
     let safe_base = sanitize_upload_base(&raw_name);
     let ts = now_ms();
+    let seq = UPLOAD_SEQ.fetch_add(1, Ordering::Relaxed);
     let final_name = format!("{ts}_{safe_base}");
     let tmp_path = paths
         .user_media_dir
-        .join(format!(".upload_{ts}_{}.tmp", std::process::id()));
+        .join(format!(".upload_{ts}_{}_{seq}.tmp", std::process::id()));
 
     let mut reader = BodyReader {
         stream,
@@ -588,7 +589,7 @@ fn handle_upload(
                     break;
                 }
                 if total_written.saturating_add(chunk_len as u64) > MAX_UPLOAD_BYTES {
-                    return Err("File too large (max 100MB)");
+                    return Err("File too large (max 500MB)");
                 }
                 let mut rem = chunk_len;
                 while rem > 0 {
@@ -626,7 +627,7 @@ fn handle_upload(
                 total_written += got as u64;
                 rem -= got as u64;
                 if total_written > MAX_UPLOAD_BYTES {
-                    return Err("File too large (max 100MB)");
+                    return Err("File too large (max 500MB)");
                 }
             }
         }
@@ -681,11 +682,16 @@ fn handle_upload(
         }
     }
 
+    let final_name = if paths.user_media_dir.join(&final_name).exists() {
+        format!("{ts}_{seq}_{safe_base}")
+    } else {
+        final_name
+    };
     let dest_path = paths.user_media_dir.join(&final_name);
     fs::rename(&tmp_path, &dest_path)?;
     if let Ok(meta) = fs::metadata(&dest_path) {
         let mtime = modified_ms(&meta);
-        let mut guard = md5_cache.lock().unwrap();
+        let mut guard = md5_cache.lock().unwrap_or_else(|e| e.into_inner());
         guard.insert(dest_path.to_string_lossy().into_owned(), (meta.len(), mtime, upload_md5));
     }
     trim_working_set();
@@ -717,7 +723,14 @@ fn handle_delete_media(
     };
     let body_bytes = match read_small_body(&mut reader, content_length, is_chunked, MAX_JSON_BODY) {
         Ok(b) => b,
-        Err(msg) => return send_json(stream, "413 Payload Too Large", &json!({ "error": msg })),
+        Err(msg) => {
+            let status = if msg.contains("large") {
+                "413 Payload Too Large"
+            } else {
+                "400 Bad Request"
+            };
+            return send_json(stream, status, &json!({ "error": msg }));
+        }
     };
 
     let mut target_input = parse_query_param(query, "name").unwrap_or_default();
@@ -788,6 +801,13 @@ fn handle_delete_media(
     if let Some(v) = cfg.get("customVideo").and_then(Value::as_str) {
         if deleted_set.contains(&normalize_user_media_file_name(v)) {
             patch.insert("customVideo".into(), Value::String(String::new()));
+            patch.insert("weActiveId".into(), Value::String(String::new()));
+            patch.insert("weActiveHasClock".into(), Value::Bool(false));
+        }
+    }
+    if let Some(v) = cfg.get("customVoice").and_then(Value::as_str) {
+        if deleted_set.contains(&normalize_user_media_file_name(v)) {
+            patch.insert("customVoice".into(), Value::String(String::new()));
         }
     }
     for arr_key in ["savedImages", "savedVideos", "taskVoices"] {
@@ -850,8 +870,8 @@ fn serve_file(
                         end_str
                             .parse::<u64>()
                             .ok()
-                            .filter(|&e| e >= s && e < size)
-                            .map(|e| (s, e))
+                            .filter(|&e| e >= s)
+                            .map(|e| (s, e.min(size - 1)))
                     }
                 })
             };
@@ -919,7 +939,14 @@ fn handle_we_convert(
     };
     let body_bytes = match read_small_body(&mut reader, content_length, is_chunked, MAX_JSON_BODY) {
         Ok(b) => b,
-        Err(msg) => return send_json(stream, "413 Payload Too Large", &json!({ "error": msg })),
+        Err(msg) => {
+            let status = if msg.contains("large") {
+                "413 Payload Too Large"
+            } else {
+                "400 Bad Request"
+            };
+            return send_json(stream, status, &json!({ "error": msg }));
+        }
     };
     let parsed: Value = serde_json::from_slice(&body_bytes).unwrap_or(Value::Null);
     let id = parsed
@@ -935,23 +962,56 @@ fn handle_we_convert(
         .get("durationSec")
         .and_then(Value::as_u64)
         .unwrap_or(10) as u32;
+    let quality = parsed
+        .get("quality")
+        .and_then(Value::as_str)
+        .unwrap_or("balanced")
+        .to_string();
     let width = parsed
         .get("width")
         .and_then(Value::as_u64)
-        .unwrap_or(1280) as u32;
+        .map(|v| v as u32);
     let height = parsed
         .get("height")
         .and_then(Value::as_u64)
-        .unwrap_or(720) as u32;
+        .map(|v| v as u32);
     let fps = parsed
         .get("fps")
         .and_then(Value::as_u64)
-        .unwrap_or(30) as u32;
+        .map(|v| v as u32);
 
-    match we::start_scene_convert(Arc::clone(paths), id, duration_sec, width, height, fps) {
+    match we::start_scene_convert(Arc::clone(paths), id, duration_sec, quality, width, height, fps) {
         Ok(val) => send_json(stream, "200 OK", &val),
         Err((status, msg)) => send_json(stream, &status, &json!({ "ok": false, "error": msg })),
     }
+}
+
+fn handle_we_stats(stream: &mut TcpStream, paths: &AppPaths) -> Result<()> {
+    let pid = std::process::id();
+    let mem = crate::sys::process_memory_stats(pid);
+    let converted_count = fs::read_dir(&paths.user_media_dir)
+        .ok()
+        .map(|rd| {
+            rd.flatten()
+                .filter(|e| {
+                    let n = e.file_name().to_string_lossy().to_ascii_lowercase();
+                    n.starts_with("we_") && (n.ends_with(".mp4") || n.ends_with(".webm"))
+                })
+                .count()
+        })
+        .unwrap_or(0);
+    send_json(
+        stream,
+        "200 OK",
+        &json!({
+            "ok": true,
+            "pid": pid,
+            "workingSetKb": mem.map(|m| m.working_set_kb).unwrap_or(0),
+            "privateKb": mem.and_then(|m| m.private_kb).unwrap_or(0),
+            "convertedCount": converted_count,
+            "convert": we::get_convert_status(),
+        }),
+    )
 }
 
 fn handle_we_safe_reset(stream: &mut TcpStream, paths: &AppPaths) -> Result<()> {
@@ -963,6 +1023,18 @@ fn handle_we_safe_reset(stream: &mut TcpStream, paths: &AppPaths) -> Result<()> 
     patch.insert("customVideo".into(), Value::String(String::new()));
     patch.insert("customWeb".into(), Value::String(String::new()));
     patch.insert("weActiveId".into(), Value::String(String::new()));
+    patch.insert("weActiveHasClock".into(), Value::Bool(false));
+    patch.insert("clockEnabled".into(), Value::Bool(false));
+    patch.insert("accentColor".into(), Value::String(String::new()));
+    patch.insert("composerRadius".into(), json!(16));
+    patch.insert("composerOpacity".into(), json!(88));
+    patch.insert("composerWidth".into(), Value::String("normal".into()));
+    patch.insert("composerGlow".into(), Value::Bool(true));
+    patch.insert("bubbleRadius".into(), json!(14));
+    patch.insert("aiCardOpacity".into(), json!(72));
+    patch.insert("chatFontSize".into(), json!(14));
+    patch.insert("sidebarOpacity".into(), json!(68));
+    patch.insert("showOrnaments".into(), Value::Bool(true));
     let merged = save_config_merge(&paths.config_json, &patch)?;
     send_json(
         stream,
@@ -1046,6 +1118,10 @@ fn handle_connection(mut stream: TcpStream, paths: &Arc<AppPaths>, md5_cache: &M
     if method == "GET" && pathname == "/we/convert_status" {
         let val = we::get_convert_status();
         return send_json(&mut stream, "200 OK", &val);
+    }
+
+    if method == "GET" && pathname == "/we/stats" {
+        return handle_we_stats(&mut stream, paths);
     }
 
     if method == "POST" && pathname == "/we/convert" {

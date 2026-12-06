@@ -3,21 +3,33 @@ use serde_json::{Map, Value};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::thread;
+use std::time::Duration;
 
 const MAX_LOG_BYTES: u64 = 256 * 1024;
+static ATOMIC_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+static CONFIG_IO_LOCK: Mutex<()> = Mutex::new(());
 
-pub fn read_config(path: &Path) -> Map<String, Value> {
+fn read_config_unlocked(path: &Path) -> Map<String, Value> {
     let Ok(raw) = fs::read_to_string(path) else {
         return Map::new();
     };
-    match serde_json::from_str::<Value>(&raw) {
+    match serde_json::from_str::<Value>(raw.trim_start_matches('\u{FEFF}')) {
         Ok(Value::Object(map)) => map,
         _ => Map::new(),
     }
 }
 
+pub fn read_config(path: &Path) -> Map<String, Value> {
+    let _guard = CONFIG_IO_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    read_config_unlocked(path)
+}
+
 pub fn save_config_merge(path: &Path, incoming: &Map<String, Value>) -> Result<Map<String, Value>> {
-    let mut merged = read_config(path);
+    let _guard = CONFIG_IO_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut merged = read_config_unlocked(path);
     for (k, v) in incoming {
         merged.insert(k.clone(), v.clone());
     }
@@ -28,14 +40,25 @@ pub fn save_config_merge(path: &Path, incoming: &Map<String, Value>) -> Result<M
 
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
     }
+    let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let mut tmp = path.as_os_str().to_os_string();
-    tmp.push(".tmp");
+    tmp.push(format!(".{}.{}.tmp", std::process::id(), seq));
     let tmp_path = std::path::PathBuf::from(tmp);
 
     fs::write(&tmp_path, bytes)?;
-    if fs::rename(&tmp_path, path).is_err() {
+    let mut renamed = false;
+    for _ in 0..4 {
+        if fs::rename(&tmp_path, path).is_ok() {
+            renamed = true;
+            break;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    if !renamed {
         fs::write(path, bytes)?;
         let _ = fs::remove_file(&tmp_path);
     }

@@ -18,6 +18,10 @@
 
 ### Highlights
 
+- **Redesigned Side Drawer Studio v2 (5 Clean Tabs + Peek Mode `👁`):** Slides in on the right without blocking your workspace so you see Antigravity update live. Click **👁 Xem nền** anytime to fade UI overlays and inspect the full wallpaper unobstructed.
+- **Built-in Clock Widget + Smart Auto-Hide:** Display time & date in 3 positions (Center Hero on empty chat / Top-Right / Bottom-Right) with `Minimal`, `Glass Pill`, or `Neon` styles, 24h/12h, seconds & opacity controls. Automatically detects if a Wallpaper Engine item already has a built-in clock (`hasBuiltInClock`) to prevent double-clock overlap.
+- **Deep Chat Bar & UI Customization:** Customize Composer frame style, corner radius, opacity, width (`Compact`/`Normal`/`Wide`), global Accent Color picker, Glow toggle, Bubble radius, AI Card opacity, Chat font size, Sidebar opacity, Avatars, and Ornaments.
+- **Long Video & Eco Mode Optimization:** Streams long videos (up to 500 MB upload or unlimited direct WE streaming) with RFC 9110 `Range 206` in 64 KiB chunks; Scene loop capture supports `6s / 10s / 15s / 30s / 60s` with `Eco (720p 24fps)` / `Balanced` / `HD (1080p)` presets; Eco Mode auto-pauses video/web when switching away to drop GPU decode to 0%.
 - **Independent from Desktop Wallpaper:** Antigravity displays its own Wallpaper Engine background without changing or relying on your Windows Desktop wallpaper.
 - **Full Wallpaper Engine Library Scanner (`src/we.rs`):** Auto-discovers Steam `libraryfolders.vdf`, Workshop (`431960`), My Projects, and Default Projects.
   - **Video wallpapers (`.mp4`/`.webm`):** Streamed directly with HTTP `Range 206` (zero file duplication).
@@ -125,6 +129,10 @@ Clone https://github.com/Kietvo2k/WallpaperengineforAntigravity.git into a clean
 
 ### Tính năng nổi bật
 
+- **Theme Studio v2 dạng Side Drawer 5 tab + nút Xem nền (`👁`):** Trượt gọn bên phải không che màn hình, chỉnh đâu thấy Antigravity đổi trực tiếp ngay đó; bấm **👁 Xem nền** để ẩn tạm khung chat và ngắm trọn hình nền động.
+- **Widget Đồng hồ thông minh + Tự ẩn tránh trùng:** Hỗ trợ 3 vị trí (Giữa màn trống Hero / Góc trên phải / Góc dưới phải), 3 phong cách (`Minimal` / `Glass Pill` / `Neon`), 24h/12h, giây, ngày tháng; tự nhận diện wallpaper đã có sẵn đồng hồ (`hasBuiltInClock`) để tự ẩn tránh chồng 2 đồng hồ.
+- **Tùy biến sâu Thanh Chat & Giao diện:** Tùy chỉnh kiểu khung Composer, bo góc, độ đục, độ rộng (`Gọn / Chuẩn / Rộng`), bảng màu nhấn Accent, bật/tắt Glow, bo góc bong bóng, độ đục thẻ AI, cỡ chữ chat, độ đục Sidebar, Avatar và Sticker/Ornament.
+- **Tối ưu Video dài & Eco Mode tiết kiệm RAM/GPU/CPU:** Stream video dài theo lát 64 KiB (`Range 206` chuẩn RFC 9110, hỗ trợ upload tới 500 MB), quay Scene dài tới **60 giây** với preset `Eco (720p 24fps)` / `Cân bằng` / `HD (1080p)`, tự dừng video/web khi chuyển sang ứng dụng khác (0% GPU nền) và hiển thị RAM daemon thực tế (`/we/stats`).
 - **Tách biệt hoàn toàn với nền Desktop:** Nền của Antigravity chạy độc lập, không làm đổi hay phụ thuộc vào hình nền Desktop hiện tại của Windows.
 - **Tích hợp sẵn Wallpaper Engine Studio (`src/we.rs`):** Tự động dò thư mục Steam (`libraryfolders.vdf`), quét **Workshop (`431960`)**, **My Projects** và **Default Projects**:
   - **Video (`.mp4`/`.webm`):** Phát trực tiếp qua Local HTTP Media Server (`Range 206`), không cần copy nhân đôi file.

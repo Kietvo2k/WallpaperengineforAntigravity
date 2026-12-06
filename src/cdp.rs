@@ -123,6 +123,9 @@ pub fn fetch_targets(port: u16, timeout: Duration) -> Result<Vec<CdpTarget>> {
 
     let body_start = header_end + 4;
     let body_bytes = if let Some(expected_len) = content_length {
+        if expected_len > 32 * 1024 * 1024 {
+            return Err(format!("CDP /json Content-Length too large: {expected_len}").into());
+        }
         let mut body = Vec::with_capacity(expected_len);
         let already = &raw[body_start..];
         let take = already.len().min(expected_len);
@@ -170,7 +173,7 @@ pub fn decode_chunked(mut data: &[u8]) -> Result<Vec<u8>> {
         if chunk_len == 0 {
             break;
         }
-        if data.len() < chunk_len + 2 {
+        if chunk_len.checked_add(2).map_or(true, |need| data.len() < need) {
             return Err("Invalid chunked encoding: truncated chunk".into());
         }
         out.extend_from_slice(&data[..chunk_len]);

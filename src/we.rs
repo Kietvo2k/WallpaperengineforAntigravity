@@ -33,6 +33,7 @@ pub struct WeItem {
     pub file: String,
     pub preview: String,
     pub tags: Vec<String>,
+    pub has_built_in_clock: bool,
     pub converted_url: Option<String>,
 }
 
@@ -64,7 +65,10 @@ fn convert_state() -> &'static Arc<Mutex<ConvertStatus>> {
 }
 
 pub fn get_convert_status() -> Value {
-    let st = convert_state().lock().unwrap().clone();
+    let st = convert_state()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     json!({
         "ok": true,
         "running": st.running,
@@ -79,7 +83,7 @@ pub fn get_convert_status() -> Value {
 
 pub fn cancel_convert() -> Value {
     CONVERT_CANCEL.store(true, Ordering::SeqCst);
-    let mut st = convert_state().lock().unwrap();
+    let mut st = convert_state().lock().unwrap_or_else(|e| e.into_inner());
     if st.running {
         st.stage = "cancelling".into();
     }
@@ -151,12 +155,15 @@ pub fn discover_we_env(paths: &AppPaths) -> WeEnvironment {
     let default_steam_roots = [
         r"C:\Program Files (x86)\Steam",
         r"C:\Program Files\Steam",
+        r"C:\SteamLibrary",
         r"D:\Steam",
         r"D:\SteamLibrary",
         r"E:\Steam",
         r"E:\SteamLibrary",
         r"F:\Steam",
         r"F:\SteamLibrary",
+        r"G:\Steam",
+        r"G:\SteamLibrary",
     ];
     for root in default_steam_roots {
         let p = PathBuf::from(root);
@@ -227,6 +234,92 @@ pub fn discover_we_env(paths: &AppPaths) -> WeEnvironment {
         project_dirs,
         ffmpeg_path: find_ffmpeg(),
     }
+}
+
+pub fn detect_built_in_clock(project_val: &Value, title: &str, tags: &[String]) -> bool {
+    const KEYWORDS: &[&str] = &[
+        "clock",
+        "digital clock",
+        "analog clock",
+        "time & date",
+        "time and date",
+        "24h",
+        "12h",
+        "showtime",
+        "show_time",
+        "showclock",
+        "show_clock",
+        "use24h",
+        "use_24h",
+        "clockformat",
+        "clock_format",
+        "timeformat",
+        "time_format",
+        "đồng hồ",
+    ];
+    let has_kw = |s: &str| {
+        let low = s.to_lowercase();
+        KEYWORDS.iter().any(|k| low.contains(k))
+    };
+    if has_kw(title) {
+        return true;
+    }
+    if tags.iter().any(|t| {
+        let low = t.to_lowercase();
+        low == "clock" || low == "time" || low == "calendar" || has_kw(&low)
+    }) {
+        return true;
+    }
+    if let Some(props) = project_val
+        .get("general")
+        .and_then(|g| g.get("properties"))
+        .and_then(Value::as_object)
+    {
+        for (k, v) in props {
+            let kl = k.to_ascii_lowercase();
+            if kl.contains("clock")
+                || kl.contains("24h")
+                || kl.contains("12h")
+                || kl == "time"
+                || kl.contains("timeformat")
+                || kl.contains("time_format")
+                || kl.contains("showtime")
+                || kl.contains("show_time")
+                || kl.contains("dateformat")
+                || kl.contains("date_format")
+            {
+                return true;
+            }
+            if let Some(txt) = v.get("text").and_then(Value::as_str) {
+                if has_kw(txt) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn encode_rel_url_path(rel: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    rel.split('/')
+        .map(|seg| {
+            let mut out = String::with_capacity(seg.len());
+            for &b in seg.as_bytes() {
+                let safe = b.is_ascii_alphanumeric()
+                    || matches!(b, b'-' | b'_' | b'.' | b'~');
+                if safe {
+                    out.push(b as char);
+                } else {
+                    out.push('%');
+                    out.push(HEX[(b >> 4) as usize] as char);
+                    out.push(HEX[(b & 0x0f) as usize] as char);
+                }
+            }
+            out
+        })
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 fn infer_we_kind(raw_type: &str, file: &str) -> String {
@@ -303,7 +396,7 @@ fn scan_dir_items(
         let Ok(raw) = fs::read_to_string(&pj) else {
             continue;
         };
-        let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+        let Ok(val) = serde_json::from_str::<Value>(raw.trim_start_matches('\u{FEFF}')) else {
             continue;
         };
         let folder_name = entry.file_name().to_string_lossy().into_owned();
@@ -324,23 +417,29 @@ fn scan_dir_items(
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| folder_name.clone());
-        let file = val
+        let mut file = val
             .get("file")
             .and_then(Value::as_str)
             .unwrap_or("")
             .trim()
             .replace('\\', "/");
+        while let Some(stripped) = file.strip_prefix("./") {
+            file = stripped.to_string();
+        }
         let raw_type = val.get("type").and_then(Value::as_str).unwrap_or("");
         let kind = infer_we_kind(raw_type, &file);
         if kind == "unknown" || kind == "application" {
             continue;
         }
-        let preview = val
+        let mut preview = val
             .get("preview")
             .and_then(Value::as_str)
             .unwrap_or("")
             .trim()
             .replace('\\', "/");
+        while let Some(stripped) = preview.strip_prefix("./") {
+            preview = stripped.to_string();
+        }
         let tags = val
             .get("tags")
             .and_then(Value::as_array)
@@ -351,6 +450,7 @@ fn scan_dir_items(
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
+        let has_built_in_clock = detect_built_in_clock(&val, &title, &tags);
         let converted_url = if kind == "scene" {
             find_converted_url(user_media_dir, &id)
         } else {
@@ -366,6 +466,7 @@ fn scan_dir_items(
             file,
             preview,
             tags,
+            has_built_in_clock,
             converted_url,
         });
     }
@@ -400,7 +501,7 @@ pub fn build_we_list_json(paths: &AppPaths) -> Value {
         .map(|it| {
             let direct_url = if it.kind == "video" || it.kind == "web" {
                 if !it.file.is_empty() {
-                    Some(format!("we/file/{}/{}", it.id, it.file))
+                    Some(format!("we/file/{}/{}", it.id, encode_rel_url_path(&it.file)))
                 } else {
                     None
                 }
@@ -416,6 +517,7 @@ pub fn build_we_list_json(paths: &AppPaths) -> Value {
                 "previewUrl": if it.preview.is_empty() { Value::Null } else { Value::String(format!("we/preview/{}", it.id)) },
                 "directUrl": direct_url,
                 "convertedUrl": it.converted_url,
+                "hasBuiltInClock": it.has_built_in_clock,
                 "tags": it.tags,
             })
         })
@@ -502,18 +604,29 @@ fn slugify(s: &str) -> String {
     }
 }
 
+pub fn resolve_quality_preset(quality: &str, width: Option<u32>, height: Option<u32>, fps: Option<u32>) -> (u32, u32, u32, u32) {
+    let (def_w, def_h, def_fps, crf) = match quality.trim().to_ascii_lowercase().as_str() {
+        "eco" => (1280, 720, 24, 24),
+        "hd" => (1920, 1080, 30, 20),
+        _ => (1280, 720, 30, 21),
+    };
+    let w = (width.unwrap_or(def_w).clamp(640, 1920) / 2) * 2;
+    let h = (height.unwrap_or(def_h).clamp(360, 1080) / 2) * 2;
+    let f = fps.unwrap_or(def_fps).clamp(15, 60);
+    (w, h, f, crf)
+}
+
 pub fn start_scene_convert(
     paths: Arc<AppPaths>,
     id: String,
     duration_sec: u32,
-    width: u32,
-    height: u32,
-    fps: u32,
+    quality: String,
+    width: Option<u32>,
+    height: Option<u32>,
+    fps: Option<u32>,
 ) -> std::result::Result<Value, (String, String)> {
-    let duration_sec = duration_sec.clamp(4, 20);
-    let width = (width.clamp(640, 1920) / 2) * 2;
-    let height = (height.clamp(360, 1080) / 2) * 2;
-    let fps = fps.clamp(15, 60);
+    let duration_sec = duration_sec.clamp(4, 60);
+    let (width, height, fps, crf) = resolve_quality_preset(&quality, width, height, fps);
 
     let Some((env, item)) = find_we_item(&paths, &id) else {
         return Err(("404 Not Found".into(), format!("Wallpaper Engine item not found: {id}")));
@@ -538,7 +651,7 @@ pub fn start_scene_convert(
     }
 
     {
-        let mut st = convert_state().lock().unwrap();
+        let mut st = convert_state().lock().unwrap_or_else(|e| e.into_inner());
         if st.running {
             return Err((
                 "409 Conflict".into(),
@@ -560,7 +673,7 @@ pub fn start_scene_convert(
     let title_clone = item.title.clone();
     let id_clone = item.id.clone();
 
-    thread::Builder::new()
+    let spawn_res = thread::Builder::new()
         .name("agy-we-convert".into())
         .spawn(move || {
             let res = run_scene_capture(
@@ -571,8 +684,10 @@ pub fn start_scene_convert(
                 width,
                 height,
                 fps,
+                crf,
             );
-            let mut st = convert_state().lock().unwrap();
+            crate::sys::trim_working_set();
+            let mut st = convert_state().lock().unwrap_or_else(|e| e.into_inner());
             st.running = false;
             match res {
                 Ok(url) => {
@@ -590,14 +705,25 @@ pub fn start_scene_convert(
                     st.error = e.to_string();
                 }
             }
-        })
-        .map_err(|e| ("500 Internal Server Error".into(), e.to_string()))?;
+        });
+
+    if let Err(e) = spawn_res {
+        let mut st = convert_state().lock().unwrap_or_else(|e| e.into_inner());
+        st.running = false;
+        st.stage = "error".into();
+        st.error = e.to_string();
+        return Err(("500 Internal Server Error".into(), e.to_string()));
+    }
 
     Ok(json!({
         "ok": true,
         "started": true,
         "id": id_clone,
         "title": title_clone,
+        "durationSec": duration_sec,
+        "width": width,
+        "height": height,
+        "fps": fps,
     }))
 }
 
@@ -725,6 +851,9 @@ mod win_capture {
                     0,
                 );
                 if bmp.is_null() || bits.is_null() {
+                    if !bmp.is_null() {
+                        DeleteObject(bmp);
+                    }
                     DeleteDC(mem_dc);
                     return Err("CreateDIBSection failed".into());
                 }
@@ -777,9 +906,15 @@ struct WeWindowGuard {
 #[cfg(windows)]
 impl Drop for WeWindowGuard {
     fn drop(&mut self) {
-        if !self.hwnd.is_null() {
+        let mut hwnd = self.hwnd;
+        if hwnd.is_null() {
+            let cls_w = win_capture::to_wide("WPEOverlappedWallpaper");
+            let title_w = win_capture::to_wide(&self.win_title);
+            hwnd = unsafe { win_capture::FindWindowW(cls_w.as_ptr(), title_w.as_ptr()) };
+        }
+        if !hwnd.is_null() {
             unsafe {
-                win_capture::PostMessageW(self.hwnd, win_capture::WM_CLOSE, 0, 0);
+                win_capture::PostMessageW(hwnd, win_capture::WM_CLOSE, 0, 0);
             }
         }
         let mut close_cmd = Command::new(&self.exe_path);
@@ -802,6 +937,7 @@ fn run_scene_capture(
     width: u32,
     height: u32,
     fps: u32,
+    crf: u32,
 ) -> Result<String> {
     let win_title = format!("AGY_WE_CAP_{}", item.id);
     let project_json = item.dir.join("project.json");
@@ -873,7 +1009,7 @@ fn run_scene_capture(
     }
 
     {
-        let mut st = convert_state().lock().unwrap();
+        let mut st = convert_state().lock().unwrap_or_else(|e| e.into_inner());
         st.stage = "recording".into();
         st.progress = 10;
     }
@@ -888,6 +1024,7 @@ fn run_scene_capture(
 
     let size_arg = format!("{width}x{height}");
     let fps_arg = fps.to_string();
+    let crf_arg = crf.to_string();
     let mut ffmpeg = Command::new("ffmpeg")
         .args([
             "-y",
@@ -908,7 +1045,7 @@ fn run_scene_capture(
             "-preset",
             "veryfast",
             "-crf",
-            "21",
+            &crf_arg,
             "-pix_fmt",
             "yuv420p",
             "-movflags",
@@ -922,6 +1059,13 @@ fn run_scene_capture(
         .spawn()?;
 
     let mut stdin = ffmpeg.stdin.take().ok_or("Failed to open ffmpeg stdin")?;
+    let stderr_handle = ffmpeg.stderr.take().map(|mut err_pipe| {
+        thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut err_pipe, &mut buf);
+            String::from_utf8_lossy(&buf).trim().to_string()
+        })
+    });
     let total_frames = duration_sec * fps;
     let frame_period = Duration::from_secs_f64(1.0 / (fps as f64));
     let capture_start = Instant::now();
@@ -930,23 +1074,30 @@ fn run_scene_capture(
         if CONVERT_CANCEL.load(Ordering::SeqCst) {
             drop(stdin);
             let _ = ffmpeg.kill();
+            let _ = ffmpeg.wait();
+            if let Some(h) = stderr_handle { let _ = h.join(); }
             let _ = fs::remove_file(&tmp_path);
             return Err("Cancelled by user".into());
         }
         let Some(frame) = dib.capture_window(guard.hwnd) else {
             drop(stdin);
             let _ = ffmpeg.kill();
+            let _ = ffmpeg.wait();
+            if let Some(h) = stderr_handle { let _ = h.join(); }
             let _ = fs::remove_file(&tmp_path);
             return Err("PrintWindow failed while capturing Scene".into());
         };
         if let Err(e) = stdin.write_all(frame) {
+            drop(stdin);
             let _ = ffmpeg.kill();
+            let _ = ffmpeg.wait();
+            if let Some(h) = stderr_handle { let _ = h.join(); }
             let _ = fs::remove_file(&tmp_path);
             return Err(format!("ffmpeg pipe write failed: {e}").into());
         }
         if i % 5 == 0 || i + 1 == total_frames {
             let pct = 10 + (((i + 1) as f64 / total_frames as f64) * 80.0) as u8;
-            let mut st = convert_state().lock().unwrap();
+            let mut st = convert_state().lock().unwrap_or_else(|e| e.into_inner());
             st.progress = pct.min(90);
         }
         let target_time = frame_period.mul_f64((i + 1) as f64);
@@ -961,15 +1112,17 @@ fn run_scene_capture(
     drop(guard);
 
     {
-        let mut st = convert_state().lock().unwrap();
+        let mut st = convert_state().lock().unwrap_or_else(|e| e.into_inner());
         st.stage = "finalizing".into();
         st.progress = 93;
     }
 
-    let output = ffmpeg.wait_with_output()?;
-    if !output.status.success() {
+    let status = ffmpeg.wait()?;
+    let err_msg = stderr_handle
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
+    if !status.success() {
         let _ = fs::remove_file(&tmp_path);
-        let err_msg = String::from_utf8_lossy(&output.stderr).trim().to_string();
         return Err(format!("ffmpeg exited with error: {err_msg}").into());
     }
 
@@ -1007,6 +1160,7 @@ fn run_scene_capture(
     _width: u32,
     _height: u32,
     _fps: u32,
+    _crf: u32,
 ) -> Result<String> {
     Err("Scene capture is only supported on Windows with Wallpaper Engine".into())
 }
