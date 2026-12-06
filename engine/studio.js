@@ -35,6 +35,10 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     STORAGE_SIDEBAR_OPACITY,
     STORAGE_SHOW_ORNAMENTS,
     STORAGE_LANGUAGE,
+    STORAGE_SEASONAL_EFFECT,
+    STORAGE_SEASONAL_DENSITY,
+    STORAGE_SEASONAL_SPEED,
+    STORAGE_SEASONAL_AUTO_LAUNCH,
     STORAGE_TASK_VOICE_ENABLED,
     STORAGE_TASK_VOICE_VOL,
     STORAGE_CUSTOM_GREETINGS,
@@ -87,7 +91,8 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
       safeMode: 'Safe Mode', safeModeDone: 'Safe Mode enabled — reverted to Midnight Obsidian ✓',
       modeImg: 'Image', modeVid: 'Live Video', modeWeb: 'Web WE', uploadBtn: '+ Upload',
       weSection: 'Wallpaper Engine (Independent of Desktop)', searchPh: 'Search {n} wallpapers...',
-      captureDur: 'Scene Capture Duration (up to 5m)', captureQual: 'Quality & GPU',
+      captureDur: 'Scene Capture Duration (Auto or up to 5m)', captureQual: 'Quality & GPU',
+      autoLoopOpt: 'Auto (Detect Loop)',
       hideClockCap: 'Auto-hide Scene built-in clock when capturing', hideClockCapDesc: 'Prevents frozen timestamps in MP4 loops',
       fAll: 'All', fScene: 'Scene', fVideo: 'Video', fWeb: 'Web', fReady: 'Ready',
       noWeTitle: 'Wallpaper Engine Not Detected', noWeDesc: 'You can still upload custom Videos (.mp4/.webm) or Images directly on Windows, macOS, and Linux.',
@@ -109,6 +114,9 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
       compRad: 'Composer Corner Radius', compOpa: 'Composer Opacity', compGlow: 'Border Glow',
       accentTitle: 'Global Accent Color', followPreset: 'Preset Default',
       uiMsgTitle: 'Messages, AI Cards & Sidebar', bubRad: 'Bubble & AI Card Radius', aiOpa: 'AI Card Opacity', chatFs: 'Chat Font Size', sideOpa: 'Sidebar Opacity',
+      seasonalSection: 'Seasonal & Atmospheric Effects (8 Themes)',
+      seasonalAuto: 'Auto-cycle 8 themes on Antigravity launch', seasonalAutoDesc: 'Automatically switches to the next seasonal theme each time you open Antigravity',
+      seasonalDensity: 'Effect Density', seasonalSpeed: 'Effect Speed', seasonalOff: 'Off',
       ornToggle: 'Corner Ornaments & Stickers', bubStyleTitle: 'User Bubble Style', avatarTitle: 'Chat Avatars', avChange: 'Change', avOff: 'Off', avSize: 'Avatar Size', avRad: 'Avatar Roundness',
       langSection: 'Language', langLabel: 'Interface Language', langDesc: 'Saved automatically across restarts',
       updSection: 'Auto-Update (Safe Rollback)', updHint: 'Automatically backs up config & dist before updating; rolls back on error.',
@@ -123,7 +131,8 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
       safeMode: 'Safe Mode', safeModeDone: 'Đã bật Safe Mode — về nền tĩnh Midnight Obsidian ✓',
       modeImg: 'Ảnh tĩnh', modeVid: 'Video động', modeWeb: 'Web WE', uploadBtn: '+ Tải lên',
       weSection: 'Wallpaper Engine (Độc lập Desktop)', searchPh: 'Tìm trong {n} wallpaper...',
-      captureDur: 'Độ dài quay Scene (tới 5 phút)', captureQual: 'Chất lượng & GPU',
+      captureDur: 'Độ dài quay Scene (Auto hoặc tới 5 phút)', captureQual: 'Chất lượng & GPU',
+      autoLoopOpt: 'Auto (Tự dò vòng lặp)',
       hideClockCap: 'Tự tắt đồng hồ cứng trong Scene khi quay', hideClockCapDesc: 'Tránh dính giờ chết vào vòng lặp MP4',
       fAll: 'Tất cả', fScene: 'Scene', fVideo: 'Video', fWeb: 'Web', fReady: 'Sẵn sàng',
       noWeTitle: 'Chưa cài Wallpaper Engine', noWeDesc: 'Bạn vẫn có thể tải trực tiếp Video (.mp4/.webm) hoặc Ảnh nền từ máy lên trên mọi hệ điều hành.',
@@ -145,6 +154,9 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
       compRad: 'Bo góc Thanh Chat', compOpa: 'Độ đục nền Thanh Chat', compGlow: 'Phát sáng viền (Glow)',
       accentTitle: 'Màu nhấn toàn cục (Accent)', followPreset: 'Theo Preset',
       uiMsgTitle: 'Tin nhắn, Thẻ AI & Sidebar', bubRad: 'Bo góc Bong bóng & Thẻ AI', aiOpa: 'Độ đục nền Thẻ trả lời AI', chatFs: 'Cỡ chữ nội dung Chat', sideOpa: 'Độ đục nền Sidebar',
+      seasonalSection: 'Hiệu ứng Mùa & Không khí (8 Theme)',
+      seasonalAuto: 'Tự đổi xoay vòng 8 theme khi mở Antigravity', seasonalAutoDesc: 'Mỗi lần khởi động Antigravity sẽ tự chuyển sang theme mùa tiếp theo',
+      seasonalDensity: 'Mật độ hiệu ứng', seasonalSpeed: 'Tốc độ chuyển động', seasonalOff: 'Tắt',
       ornToggle: 'Sticker & Hoa văn góc', bubStyleTitle: 'Phong cách Bong bóng User', avatarTitle: 'Ảnh đại diện Chat (Avatar)', avChange: 'Đổi', avOff: 'Tắt', avSize: 'Kích thước Avatar', avRad: 'Bo tròn Avatar',
       langSection: 'Ngôn ngữ', langLabel: 'Ngôn ngữ giao diện', langDesc: 'Tự động lưu cho các lần mở sau',
       updSection: 'Tự động cập nhật (Auto-Rollback)', updHint: 'Sao lưu tự động config & dist trước khi cập nhật, tự hoàn tác nếu gặp lỗi.',
@@ -237,7 +249,7 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     filter: 'all',
     search: '',
     showCaptureOpts: false,
-    durationSec: 10,
+    durationSec: 0,
     quality: 'balanced',
     hideClockOnCapture: true,
     convert: { running: false, id: '', title: '', stage: '', progress: 0, url: '', error: '' },
@@ -749,7 +761,7 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: item.id,
-          durationSec: weState.durationSec || 10,
+          durationSec: Number.isFinite(Number(weState.durationSec)) ? Number(weState.durationSec) : 0,
           quality: weState.quality || 'balanced',
           hideClock: weState.hideClockOnCapture !== false
         })
@@ -920,7 +932,7 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
                 `;
               } else {
                 const canConv = weState.exeFound && weState.ffmpegFound && !conv.running;
-                actionBtn = `<button type="button" class="agy-pill-btn agy-we-convert-btn" data-id="${escapeHtml(it.id)}" ${canConv ? '' : 'disabled'} style="border-color:rgba(255,159,10,0.45);background:rgba(255,159,10,0.16);color:#ffd60a;">${t('captureBtn', { s: weState.durationSec })}</button>`;
+                actionBtn = `<button type="button" class="agy-pill-btn agy-we-convert-btn" data-id="${escapeHtml(it.id)}" ${canConv ? '' : 'disabled'} style="border-color:rgba(255,159,10,0.45);background:rgba(255,159,10,0.16);color:#ffd60a;">${weState.durationSec === 0 ? 'Auto → MP4' : t('captureBtn', { s: weState.durationSec })}</button>`;
               }
               return `
                 <div class="agy-media-card ${isSelected ? 'is-selected' : ''}">
@@ -973,6 +985,7 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
               <div class="agy-apple-row">
                 <span style="font-size:12px;color:#f5f5f7;">${t('captureDur')}</span>
                 <select id="agy-we-dur" style="background:rgba(255,255,255,0.1);color:#fff;border:none;border-radius:7px;padding:4px 8px;font-size:11.5px;outline:none;">
+                  <option value="0" style="background:#161822;" ${weState.durationSec === 0 ? 'selected' : ''}>${t('autoLoopOpt')}</option>
                   ${[6, 10, 15, 30, 60, 120, 180, 300].map((s) => `<option value="${s}" style="background:#161822;" ${weState.durationSec === s ? 'selected' : ''}>${s >= 60 ? `${s / 60}m (${s}s)` : `${s}s`}</option>`).join('')}
                 </select>
               </div>
@@ -1096,7 +1109,11 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     });
     body.querySelector('#agy-we-opts-toggle')?.addEventListener('click', () => { weState.showCaptureOpts = !weState.showCaptureOpts; renderActiveTab(); });
     body.querySelector('#agy-we-refresh-btn')?.addEventListener('click', () => refreshAllServerData(true));
-    body.querySelector('#agy-we-dur')?.addEventListener('change', (e) => { weState.durationSec = parseInt(e.target.value, 10) || 10; renderActiveTab(); });
+    body.querySelector('#agy-we-dur')?.addEventListener('change', (e) => {
+      const parsed = parseInt(e.target.value, 10);
+      weState.durationSec = Number.isFinite(parsed) ? parsed : 0;
+      renderActiveTab();
+    });
     body.querySelector('#agy-we-qual')?.addEventListener('change', (e) => { weState.quality = e.target.value || 'balanced'; renderActiveTab(); });
     body.querySelector('#agy-we-hide-clk')?.addEventListener('change', (e) => { weState.hideClockOnCapture = e.target.checked; });
     body.querySelectorAll('.agy-we-filter-btn').forEach((b) => b.addEventListener('click', () => { weState.filter = b.dataset.filter || 'all'; renderActiveTab(); }));
@@ -1253,9 +1270,38 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
   function renderUiTab(body, st, mainTheme, accent) {
     const effUserAv = st.userAvatar === 'none' ? '' : (st.userAvatar || mainTheme.userAvatar || '');
     const effAgentAv = st.agentAvatar === 'none' ? '' : (st.agentAvatar || mainTheme.agentAvatar || '');
+    const SEASONAL_CARDS = [
+      ['none', '⊘', t('seasonalOff'), 'linear-gradient(135deg,#1e202b,#14161e)', ''],
+      ['tet', '🏮', 'Tết (Mai & Đào)', 'linear-gradient(135deg,#7f1d1d,#b45309)', '#fbbf24'],
+      ['snow', '❄️', 'Winter Snow', 'linear-gradient(135deg,#0c4a6e,#1e293b)', '#38bdf8'],
+      ['sakura', '🌸', 'Kyoto Sakura', 'linear-gradient(135deg,#831843,#312e81)', '#f472b6'],
+      ['rain', '🌧️', 'Cyber Rain', 'linear-gradient(135deg,#0f172a,#3b0764)', '#22d3ee'],
+      ['aurora', '🌌', 'Aurora Lights', 'linear-gradient(135deg,#064e3b,#312e81)', '#00f5d4'],
+      ['autumn', '🍁', 'Autumn Leaves', 'linear-gradient(135deg,#7c2d12,#451a03)', '#f97316'],
+      ['firefly', '✨', 'Firefly Forest', 'linear-gradient(135deg,#064e3b,#14532d)', '#fde047'],
+      ['lantern', '🏮', 'Sky Lanterns', 'linear-gradient(135deg,#431407,#1e1b4b)', '#fb923c']
+    ];
 
     body.innerHTML = `
       <div class="agy-tab-pane">
+        <div class="agy-apple-section-title">${t('seasonalSection')}</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:10px;">
+          ${SEASONAL_CARDS.map(([id, icon, label, bg, acc]) => {
+            const active = (st.seasonalEffect || 'none') === id;
+            return `
+              <button type="button" class="agy-media-card agy-seas-pick ${active ? 'is-selected' : ''}" data-effect="${id}" data-acc="${acc}" style="padding:9px 7px;text-align:center;background:${bg};cursor:pointer;border-radius:11px;align-items:center;justify-content:center;gap:4px;">
+                <span style="font-size:16px;line-height:1;">${icon}</span>
+                <span style="font-size:11px;font-weight:600;color:#ffffff;text-shadow:0 1px 4px rgba(0,0,0,0.8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">${escapeHtml(label)}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+        <div class="agy-apple-group">
+          ${iosToggleRow('agy-seas-auto', t('seasonalAuto'), t('seasonalAutoDesc'), st.seasonalAutoLaunch)}
+          ${appleSliderRow('agy-seas-dens', t('seasonalDensity'), 20, 100, st.seasonalDensity, '%')}
+          ${appleSliderRow('agy-seas-spd', t('seasonalSpeed'), 40, 200, st.seasonalSpeed, '%')}
+        </div>
+
         <div class="agy-apple-section-title">${t('uiMsgTitle')}</div>
         <div class="agy-apple-group">
           ${appleSliderRow('agy-bub-rad', t('bubRad'), 4, 24, st.bubbleRadius, 'px')}
@@ -1298,6 +1344,24 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
       </div>
     `;
 
+    body.querySelectorAll('.agy-seas-pick').forEach((b) => b.addEventListener('click', () => {
+      const eff = b.dataset.effect || 'none';
+      const patch = { seasonalEffect: eff };
+      if (b.dataset.acc) patch.accentColor = b.dataset.acc;
+      applyTheme(patch);
+      renderShell();
+    }));
+    body.querySelector('#agy-seas-auto')?.addEventListener('change', (e) => applyTheme({ seasonalAutoLaunch: e.target.checked }));
+    body.querySelector('#agy-seas-dens')?.addEventListener('input', (e) => {
+      const v = parseInt(e.target.value, 10);
+      body.querySelector('#agy-seas-dens-val').textContent = `${v}%`;
+      applyTheme({ seasonalDensity: v }, { debounceSave: true });
+    });
+    body.querySelector('#agy-seas-spd')?.addEventListener('input', (e) => {
+      const v = parseInt(e.target.value, 10);
+      body.querySelector('#agy-seas-spd-val').textContent = `${v}%`;
+      applyTheme({ seasonalSpeed: v }, { debounceSave: true });
+    });
     body.querySelector('#agy-bub-rad')?.addEventListener('input', (e) => { const v = parseInt(e.target.value, 10); body.querySelector('#agy-bub-rad-val').textContent = `${v}px`; applyTheme({ bubbleRadius: v }, { debounceSave: true }); });
     body.querySelector('#agy-ai-opa')?.addEventListener('input', (e) => { const v = parseInt(e.target.value, 10); body.querySelector('#agy-ai-opa-val').textContent = `${v}%`; applyTheme({ aiCardOpacity: v }, { debounceSave: true }); });
     body.querySelector('#agy-chat-fs')?.addEventListener('input', (e) => { const v = parseInt(e.target.value, 10); body.querySelector('#agy-chat-fs-val').textContent = `${v}px`; applyTheme({ chatFontSize: v }, { debounceSave: true }); });
@@ -1461,6 +1525,7 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
           'clockSize', 'clockOpacity', 'composerRadius', 'composerOpacity',
           'composerWidth', 'accentColor', 'composerGlow', 'bubbleRadius',
           'aiCardOpacity', 'chatFontSize', 'sidebarOpacity', 'showOrnaments', 'language',
+          'seasonalEffect', 'seasonalDensity', 'seasonalSpeed', 'seasonalAutoLaunch',
           'savedImages', 'savedVideos', 'taskVoices', 'taskVoiceEnabled',
           'taskVoiceVol', 'customGreetings', 'userAvatar', 'agentAvatar',
           'glassBlur', 'avatarSize', 'avatarRadius', 'bootIntro', 'sketchReveal', 'tawaGreeting'

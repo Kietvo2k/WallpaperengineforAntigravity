@@ -723,6 +723,132 @@ pub fn build_clock_hide_properties_json(project_val: &Value) -> Option<String> {
     }
 }
 
+/// Downsamples a top-down BGRA frame into a 32x18 luma fingerprint (576 bytes)
+/// for ultra-fast, zero-allocation-per-pixel loop boundary detection.
+pub fn downsample_bgra_luma_32x18(bgra: &[u8], width: u32, height: u32) -> Vec<u8> {
+    const GW: usize = 32;
+    const GH: usize = 18;
+    let mut out = vec![0u8; GW * GH];
+    if width == 0 || height == 0 || bgra.len() < (width as usize) * (height as usize) * 4 {
+        return out;
+    }
+    let w = width as usize;
+    let h = height as usize;
+    for gy in 0..GH {
+        let sy = (gy * h + h / 2) / GH;
+        let row = sy.min(h - 1) * w;
+        for gx in 0..GW {
+            let sx = (gx * w + w / 2) / GW;
+            let idx = (row + sx.min(w - 1)) * 4;
+            let b = bgra[idx] as u32;
+            let g = bgra[idx + 1] as u32;
+            let r = bgra[idx + 2] as u32;
+            out[gy * GW + gx] = ((r * 77 + g * 150 + b * 29) >> 8) as u8;
+        }
+    }
+    out
+}
+
+/// Computes Mean Absolute Difference (0.0..=255.0) between two equal-length luma fingerprints.
+pub fn luma_mad(a: &[u8], b: &[u8]) -> f32 {
+    if a.is_empty() || a.len() != b.len() {
+        return 255.0;
+    }
+    let sum: u64 = a
+        .iter()
+        .zip(b.iter())
+        .map(|(&x, &y)| x.abs_diff(y) as u64)
+        .sum();
+    (sum as f32) / (a.len() as f32)
+}
+
+/// Probes media file duration in seconds using `ffprobe` if available on PATH.
+pub fn probe_media_duration_secs(file_path: &Path) -> Option<f64> {
+    let mut cmd = Command::new("ffprobe");
+    cmd.args([
+        "-v",
+        "error",
+        "-show_entries",
+        "format=duration",
+        "-of",
+        "default=noprint_wrappers=1:nokey=1",
+    ])
+    .arg(file_path)
+    .stdin(Stdio::null())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null());
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let out = cmd.output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let txt = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    txt.parse::<f64>().ok().filter(|d| d.is_finite() && *d > 0.5)
+}
+
+/// Probes a Wallpaper Engine item's directory for embedded video/audio duration hints.
+pub fn probe_we_item_duration(paths: &AppPaths, id: &str) -> Value {
+    let Some((_, item)) = find_we_item(paths, id) else {
+        return json!({ "ok": false, "error": "Item not found" });
+    };
+    let mut detected_sec: Option<f64> = None;
+    let mut source_kind = "auto_frame_match";
+
+    if !item.file.is_empty() {
+        let p = item.dir.join(&item.file);
+        let lower = item.file.to_ascii_lowercase();
+        if (lower.ends_with(".mp4") || lower.ends_with(".webm") || lower.ends_with(".mov") || lower.ends_with(".mkv"))
+            && p.is_file()
+        {
+            if let Some(d) = probe_media_duration_secs(&p) {
+                detected_sec = Some(d);
+                source_kind = "video_metadata";
+            }
+        }
+    }
+
+    if detected_sec.is_none() {
+        // Scan top-level or sounds/ folder for audio/video loop hints
+        let scan_dirs = [item.dir.clone(), item.dir.join("sounds"), item.dir.join("audio")];
+        for sd in scan_dirs {
+            if let Ok(entries) = fs::read_dir(&sd) {
+                for e in entries.flatten() {
+                    let p = e.path();
+                    if !p.is_file() {
+                        continue;
+                    }
+                    let ext = p
+                        .extension()
+                        .and_then(|s| s.to_str())
+                        .map(|s| s.to_ascii_lowercase())
+                        .unwrap_or_default();
+                    if matches!(ext.as_str(), "mp4" | "webm" | "mp3" | "ogg" | "wav") {
+                        if let Some(d) = probe_media_duration_secs(&p) {
+                            if d >= 4.0 && d <= 300.0 {
+                                detected_sec = Some(d);
+                                source_kind = "embedded_media";
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if detected_sec.is_some() {
+                break;
+            }
+        }
+    }
+
+    json!({
+        "ok": true,
+        "id": item.id,
+        "kind": item.kind,
+        "detectedSec": detected_sec.map(|d| d.round() as u32),
+        "source": source_kind,
+    })
+}
+
 pub fn resolve_quality_preset(quality: &str, width: Option<u32>, height: Option<u32>, fps: Option<u32>) -> (u32, u32, u32, u32) {
     let (def_w, def_h, def_fps, crf) = match quality.trim().to_ascii_lowercase().as_str() {
         "eco" => (1280, 720, 24, 24),
@@ -745,7 +871,9 @@ pub fn start_scene_convert(
     height: Option<u32>,
     fps: Option<u32>,
 ) -> std::result::Result<Value, (String, String)> {
-    let duration_sec = duration_sec.clamp(4, 300);
+    // duration_sec == 0 enables Smart Auto Loop Detection (4s..=30s visual cycle match)
+    let auto_loop = duration_sec == 0;
+    let duration_sec = if auto_loop { 25 } else { duration_sec.clamp(4, 300) };
     let (width, height, fps, crf) = resolve_quality_preset(&quality, width, height, fps);
 
     let Some((env, item)) = find_we_item(&paths, &id) else {
@@ -801,6 +929,7 @@ pub fn start_scene_convert(
                 &exe_path,
                 &item,
                 duration_sec,
+                auto_loop,
                 width,
                 height,
                 fps,
@@ -1056,6 +1185,7 @@ fn run_scene_capture(
     exe_path: &Path,
     item: &WeItem,
     duration_sec: u32,
+    auto_loop: bool,
     width: u32,
     height: u32,
     fps: u32,
@@ -1216,8 +1346,12 @@ fn run_scene_capture(
         })
     });
     let total_frames = duration_sec * fps;
+    let min_auto_frames = 4 * fps;
     let frame_period = Duration::from_secs_f64(1.0 / (fps as f64));
     let capture_start = Instant::now();
+    let mut ref_luma: Option<Vec<u8>> = None;
+    let mut saw_motion = false;
+    let mut loop_hits: u32 = 0;
 
     for i in 0..total_frames {
         if CONVERT_CANCEL.load(Ordering::SeqCst) {
@@ -1236,6 +1370,28 @@ fn run_scene_capture(
             let _ = fs::remove_file(&tmp_path);
             return Err("PrintWindow failed while capturing Scene".into());
         };
+        if auto_loop {
+            if i == 0 {
+                ref_luma = Some(downsample_bgra_luma_32x18(frame, width, height));
+            } else if i % 3 == 0 {
+                if let Some(ref r_luma) = ref_luma {
+                    let cur_luma = downsample_bgra_luma_32x18(frame, width, height);
+                    let mad = luma_mad(r_luma, &cur_luma);
+                    if mad > 4.5 {
+                        saw_motion = true;
+                    }
+                    if i >= min_auto_frames && saw_motion && mad <= 2.4 {
+                        loop_hits += 1;
+                        if loop_hits >= 2 {
+                            // Natural loop boundary detected cleanly!
+                            break;
+                        }
+                    } else {
+                        loop_hits = 0;
+                    }
+                }
+            }
+        }
         if let Err(e) = stdin.write_all(frame) {
             drop(stdin);
             let _ = ffmpeg.kill();
@@ -1306,6 +1462,7 @@ fn run_scene_capture(
     _exe_path: &Path,
     _item: &WeItem,
     _duration_sec: u32,
+    _auto_loop: bool,
     _width: u32,
     _height: u32,
     _fps: u32,

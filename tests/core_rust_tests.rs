@@ -854,3 +854,23 @@ fn we_build_clock_hide_properties_disables_only_clock_visibility_bools() {
     });
     assert!(build_clock_hide_properties_json(&no_clock_pj).is_none());
 }
+
+#[test]
+fn we_auto_loop_luma_fingerprint_and_mad_detects_similarity() {
+    use agy_theme::we::{downsample_bgra_luma_32x18, luma_mad};
+
+    let w = 64u32;
+    let h = 36u32;
+    let frame_a = vec![100u8; (w * h * 4) as usize];
+    let frame_b = vec![102u8; (w * h * 4) as usize];
+    let frame_diff = vec![220u8; (w * h * 4) as usize];
+
+    let fa = downsample_bgra_luma_32x18(&frame_a, w, h);
+    let fb = downsample_bgra_luma_32x18(&frame_b, w, h);
+    let fd = downsample_bgra_luma_32x18(&frame_diff, w, h);
+
+    assert_eq!(fa.len(), 32 * 18);
+    assert!(luma_mad(&fa, &fa) < 0.001);
+    assert!(luma_mad(&fa, &fb) <= 2.4);
+    assert!(luma_mad(&fa, &fd) > 50.0);
+}

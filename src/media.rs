@@ -1147,6 +1147,12 @@ fn handle_connection(mut stream: TcpStream, paths: &Arc<AppPaths>, md5_cache: &M
         return handle_we_stats(&mut stream, paths);
     }
 
+    if method == "GET" && pathname == "/we/probe" {
+        let id = parse_query_param(query, "id").unwrap_or_default();
+        let val = we::probe_we_item_duration(paths, &id);
+        return send_json(&mut stream, "200 OK", &val);
+    }
+
     if method == "POST" && pathname == "/we/convert" {
         return handle_we_convert(&mut stream, leftover, content_length, is_chunked, paths);
     }
@@ -1191,7 +1197,7 @@ fn handle_connection(mut stream: TcpStream, paths: &Arc<AppPaths>, md5_cache: &M
         } else if let Some(rel) = pathname.strip_prefix("/user_media/") {
             resolve_safe_subpath(&paths.user_media_dir, rel)
         } else if let Some(rel) = pathname.strip_prefix("/engine/") {
-            if matches!(rel, "studio.js" | "boot.js" | "reveal.js") {
+            if matches!(rel, "studio.js" | "boot.js" | "reveal.js" | "seasonal.js") {
                 resolve_safe_subpath(&paths.dist_dir, rel)
                     .or_else(|| resolve_safe_subpath(&paths.root.join("engine"), rel))
             } else {

@@ -77,6 +77,11 @@
   const STORAGE_SIDEBAR_OPACITY = 'agy_sidebar_opacity_v3';
   const STORAGE_SHOW_ORNAMENTS = 'agy_show_ornaments_v3';
   const STORAGE_LANGUAGE = 'agy_lang_v3';
+  const STORAGE_SEASONAL_EFFECT = 'agy_seasonal_effect_v3';
+  const STORAGE_SEASONAL_DENSITY = 'agy_seasonal_density_v3';
+  const STORAGE_SEASONAL_SPEED = 'agy_seasonal_speed_v3';
+  const STORAGE_SEASONAL_AUTO_LAUNCH = 'agy_seasonal_auto_launch_v3';
+  const SEASONAL_THEMES = ['tet', 'snow', 'sakura', 'rain', 'aurora', 'autumn', 'firefly', 'lantern'];
   const STORAGE_SAVED_IMAGES = 'agy_saved_images_v3';
   const STORAGE_SAVED_VIDEOS = 'agy_saved_videos_v3';
   const STORAGE_TASK_VOICES = 'agy_task_voices_v3';
@@ -419,6 +424,11 @@
     const showOrnaments = readBool(STORAGE_SHOW_ORNAMENTS, { key: 'showOrnaments', val: true });
     const rawLang = localStorage.getItem(STORAGE_LANGUAGE) || init.language || 'en';
     const language = ['en', 'vi', 'ja', 'ko', 'zh', 'es'].includes(rawLang) ? rawLang : 'en';
+    const rawSeasonal = localStorage.getItem(STORAGE_SEASONAL_EFFECT) || init.seasonalEffect || 'none';
+    const seasonalEffect = (rawSeasonal === 'none' || SEASONAL_THEMES.includes(rawSeasonal)) ? rawSeasonal : 'none';
+    const seasonalDensity = readNum(STORAGE_SEASONAL_DENSITY, 'seasonalDensity', 20, 100, 55);
+    const seasonalSpeed = readNum(STORAGE_SEASONAL_SPEED, 'seasonalSpeed', 40, 200, 100);
+    const seasonalAutoLaunch = readBool(STORAGE_SEASONAL_AUTO_LAUNCH, { key: 'seasonalAutoLaunch', val: false });
     const savedImages = getMediaLibrary('image', init, customWp);
     const savedVideos = getMediaLibrary('video', init, customVideo);
     const taskVoices = getMediaLibrary('audio', init, '');
@@ -454,6 +464,7 @@
       clockShowDate, clockStyle, clockSize, clockOpacity,
       composerRadius, composerOpacity, composerWidth, accentColor, composerGlow,
       bubbleRadius, aiCardOpacity, chatFontSize, sidebarOpacity, showOrnaments, language,
+      seasonalEffect, seasonalDensity, seasonalSpeed, seasonalAutoLaunch,
       savedImages, savedVideos,
       taskVoices, taskVoiceEnabled, taskVoiceVol, customGreetings,
       userAvatar, agentAvatar, glassBlur, avatarSize, avatarRadius,
@@ -880,8 +891,33 @@
       aiCardOpacity: 72,
       chatFontSize: 14,
       sidebarOpacity: 68,
-      showOrnaments: true
+      showOrnaments: true,
+      seasonalEffect: 'none'
     });
+  }
+
+  function syncSeasonalLayer(stOverride) {
+    const st = stOverride || getState();
+    if (!st.wpEnabled || !st.seasonalEffect || st.seasonalEffect === 'none') {
+      if (typeof window.__AGY_SEASONAL_STOP__ === 'function') {
+        try { window.__AGY_SEASONAL_STOP__(); } catch (e) {}
+      } else {
+        const old = document.getElementById('agy-seasonal-canvas');
+        if (old) old.remove();
+      }
+      return;
+    }
+    loadLazyModule('seasonal')
+      .then((fn) => {
+        if (typeof fn === 'function') {
+          fn(window.__AGY_INTERNAL__, {
+            effect: st.seasonalEffect,
+            density: st.seasonalDensity,
+            speed: st.seasonalSpeed
+          });
+        }
+      })
+      .catch(() => {});
   }
 
   function setWallpaperPeekMode(active) {
@@ -1391,7 +1427,11 @@
         ['chatFontSize', STORAGE_CHAT_FONT_SIZE],
         ['sidebarOpacity', STORAGE_SIDEBAR_OPACITY],
         ['showOrnaments', STORAGE_SHOW_ORNAMENTS],
-        ['language', STORAGE_LANGUAGE]
+        ['language', STORAGE_LANGUAGE],
+        ['seasonalEffect', STORAGE_SEASONAL_EFFECT],
+        ['seasonalDensity', STORAGE_SEASONAL_DENSITY],
+        ['seasonalSpeed', STORAGE_SEASONAL_SPEED],
+        ['seasonalAutoLaunch', STORAGE_SEASONAL_AUTO_LAUNCH]
       ];
       for (const [prop, skey] of extraMap) {
         if (overrides[prop] !== undefined) {
@@ -2089,7 +2129,7 @@
         border: ${bubbleTheme.innerBorder || '1px solid rgba(255, 255, 255, 0.07)'} !important;
       }
 
-      body.agy-wp-peek .agy-shell > :not(#agy-live-bg-layer):not(#agy-clock-widget) {
+      body.agy-wp-peek .agy-shell > :not(#agy-live-bg-layer):not(#agy-clock-widget):not(#agy-seasonal-canvas) {
         opacity: 0.04 !important;
         pointer-events: none !important;
         transition: opacity 0.22s ease !important;
@@ -2197,7 +2237,8 @@
       #agy-live-bg-layer.agy-bg-hidden {
         display: none !important;
       }
-      body[data-has-browser-hole="true"] .agy-shell[data-agy-hole-active="1"] > #agy-live-bg-layer {
+      body[data-has-browser-hole="true"] .agy-shell[data-agy-hole-active="1"] > #agy-live-bg-layer,
+      body[data-has-browser-hole="true"] .agy-shell[data-agy-hole-active="1"] > #agy-seasonal-canvas {
         clip-path: var(--agy-hole-clip, none) !important;
       }
       .agy-shell [data-agy-greeting] {
@@ -2227,6 +2268,7 @@
     scheduleTitleBarSync(st);
     syncEmptyGreeting(st);
     syncClockWidget(st);
+    syncSeasonalLayer(st);
   }
 
   function syncTitleBarOverlay(stOverride) {
@@ -2322,6 +2364,11 @@
       window.__AGY_WEB_LOAD_TIMER__ = 0;
     }
     setWallpaperPeekMode(false);
+    if (typeof window.__AGY_SEASONAL_STOP__ === 'function') {
+      try { window.__AGY_SEASONAL_STOP__(); } catch (e) {}
+    }
+    const seasonalEl = document.getElementById('agy-seasonal-canvas');
+    if (seasonalEl) seasonalEl.remove();
     const clockEl = document.getElementById('agy-clock-widget');
     if (clockEl) clockEl.remove();
     const liveBgLayer = document.getElementById('agy-live-bg-layer');
@@ -2363,7 +2410,15 @@
   window.__ANTIGRAVITY_OPEN_THEME_MODAL__ = openCustomThemeModal;
 
   function bootstrapEngineDom() {
-    applyTheme();
+    const st = getState();
+    if (st.seasonalAutoLaunch && typeof sessionStorage !== 'undefined' && !sessionStorage.getItem('agy_seasonal_launched')) {
+      sessionStorage.setItem('agy_seasonal_launched', '1');
+      const curIdx = SEASONAL_THEMES.indexOf(st.seasonalEffect);
+      const nextEffect = SEASONAL_THEMES[(curIdx + 1 + SEASONAL_THEMES.length) % SEASONAL_THEMES.length];
+      applyTheme({ seasonalEffect: nextEffect });
+    } else {
+      applyTheme();
+    }
     mountBootSequence(false);
   }
   if (document.body && document.head) {
@@ -2875,6 +2930,8 @@
     STORAGE_ACCENT_COLOR, STORAGE_COMPOSER_GLOW, STORAGE_BUBBLE_RADIUS,
     STORAGE_AI_CARD_OPACITY, STORAGE_CHAT_FONT_SIZE, STORAGE_SIDEBAR_OPACITY,
     STORAGE_SHOW_ORNAMENTS, STORAGE_LANGUAGE,
+    STORAGE_SEASONAL_EFFECT, STORAGE_SEASONAL_DENSITY, STORAGE_SEASONAL_SPEED, STORAGE_SEASONAL_AUTO_LAUNCH,
+    SEASONAL_THEMES,
     STORAGE_TASK_VOICE_ENABLED, STORAGE_TASK_VOICE_VOL, STORAGE_CUSTOM_GREETINGS,
     STORAGE_USER_AVATAR, STORAGE_AGENT_AVATAR, STORAGE_GLASS_BLUR,
     STORAGE_AVATAR_SIZE, STORAGE_AVATAR_RADIUS, STORAGE_BOOT_INTRO,
