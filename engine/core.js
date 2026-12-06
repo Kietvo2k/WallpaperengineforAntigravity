@@ -608,9 +608,9 @@
       holeClip: ''
     });
     let css = '';
-    if (ms.glassBg || ms.beforeClip) {
+    if ((ms.glassBg && window.__AGY_USE_BAKED_GLASS__) || ms.beforeClip) {
       css += '.agy-shell::before{';
-      if (ms.glassBg) css += `background-image:${ms.glassBg}!important;`;
+      if (ms.glassBg && window.__AGY_USE_BAKED_GLASS__) css += `background-image:${ms.glassBg}!important;`;
       if (ms.beforeClip) css += `clip-path:${ms.beforeClip}!important;`;
       css += '}';
     }
@@ -1193,24 +1193,6 @@
           videoEl.setAttribute('data-src', wpVideoUrl);
           videoEl.onloadeddata = () => {
             markVideoReady();
-            if (!wpImageUrl || Boolean(st.customVideo)) {
-              try {
-                const c = document.createElement('canvas');
-                c.width = 480;
-                c.height = Math.max(240, Math.round(480 * ((videoEl.videoHeight || 1080) / Math.max(1, videoEl.videoWidth || 1920))));
-                const gctx = c.getContext('2d');
-                if (gctx) {
-                  gctx.drawImage(videoEl, 0, 0, c.width, c.height);
-                  const frameUrl = c.toDataURL('image/webp', 0.82);
-                  c.width = 0;
-                  c.height = 0;
-                  syncPrebakedGlass(frameUrl, overlayRgb, overlayAlpha, mainTheme.headerBg || '', blurStr);
-                } else {
-                  c.width = 0;
-                  c.height = 0;
-                }
-              } catch (e) {}
-            }
           };
           videoEl.onplaying = markVideoReady;
           videoEl.onerror = () => {
@@ -1929,7 +1911,7 @@
       : (parseFloat(String(mainTheme.headerBlur || '3')) || 0);
     const effectiveBlurPx = Math.max(0, Math.min(16, rawBlurPx));
     const effectiveBlur = `${effectiveBlurPx}px`;
-    const useUnifiedGlass = Boolean(st.wpEnabled && wpUrl && mainTheme.unifiedGlass);
+    const useUnifiedGlass = Boolean(st.wpEnabled && (wpUrl || (isVideoMode && wpVideoUrl) || (isWebMode && wpWebUrl)) && mainTheme.unifiedGlass);
     const useBakedGlass = Boolean(useUnifiedGlass && !isVideoMode && !isWebMode && effectiveBlurPx > 0);
     window.__AGY_USE_BAKED_GLASS__ = useBakedGlass;
     if (useBakedGlass) {
