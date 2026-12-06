@@ -823,3 +823,34 @@ fn we_scan_cache_hits_and_invalidates_cleanly() {
     let (_, items_refreshed) = scan_we_items_cached(&paths, true);
     assert!(items_refreshed.iter().any(|i| i.id == "my_item2"));
 }
+
+#[test]
+fn we_build_clock_hide_properties_disables_only_clock_visibility_bools() {
+    use agy_theme::we::build_clock_hide_properties_json;
+
+    let black_hole_pj = json!({
+        "general": {
+            "properties": {
+                "_24hr": { "type": "bool", "value": true, "text": "24hr" },
+                "bottomrighttime": { "type": "bool", "value": true, "text": "Bottom Right Time" },
+                "centertime": { "type": "bool", "value": false, "text": "Center Time" },
+                "time": { "type": "bool", "value": true, "text": "Time" },
+                "bloom": { "type": "bool", "value": true, "text": "Bloom" },
+                "clockcolor": { "type": "color", "value": "1 1 1", "text": "Clock Color" }
+            }
+        }
+    });
+    let raw = build_clock_hide_properties_json(&black_hole_pj).expect("should emit hide JSON");
+    let parsed: Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(parsed["bottomrighttime"], false);
+    assert_eq!(parsed["centertime"], false);
+    assert_eq!(parsed["time"], false);
+    assert!(parsed.get("_24hr").is_none());
+    assert!(parsed.get("bloom").is_none());
+    assert!(parsed.get("clockcolor").is_none());
+
+    let no_clock_pj = json!({
+        "general": { "properties": { "bloom": { "type": "bool", "value": true, "text": "Bloom" } } }
+    });
+    assert!(build_clock_hide_properties_json(&no_clock_pj).is_none());
+}

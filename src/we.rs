@@ -662,6 +662,67 @@ fn slugify(s: &str) -> String {
     }
 }
 
+/// Builds a Wallpaper Engine `applyProperties` JSON object that disables any built-in
+/// hardcoded clock/time/date boolean properties so captured Scene loops never freeze an old timestamp.
+pub fn build_clock_hide_properties_json(project_val: &Value) -> Option<String> {
+    let props = project_val
+        .get("general")
+        .and_then(|g| g.get("properties"))
+        .and_then(Value::as_object)?;
+    let mut out = serde_json::Map::new();
+    for (k, v) in props {
+        let ptype = v
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if ptype != "bool" {
+            continue;
+        }
+        let kl = k.to_lowercase();
+        let tl = v
+            .get("text")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_lowercase();
+        // Skip format-only toggles (e.g. 24h vs 12h) that don't hide the clock itself
+        let is_format_only = (kl.contains("24h") || kl.contains("12h") || tl == "24hr" || tl == "24h" || tl == "12h")
+            && !kl.contains("show");
+        if is_format_only {
+            continue;
+        }
+        let is_clock_vis = kl == "time"
+            || kl == "clock"
+            || kl == "date"
+            || kl.contains("clock")
+            || kl.contains("showtime")
+            || kl.contains("show_time")
+            || kl.contains("showdate")
+            || kl.contains("show_date")
+            || kl.contains("righttime")
+            || kl.contains("lefttime")
+            || kl.contains("centertime")
+            || kl.contains("toptime")
+            || kl.contains("bottomtime")
+            || tl.contains("clock")
+            || tl == "time"
+            || tl == "date"
+            || tl.contains("right time")
+            || tl.contains("left time")
+            || tl.contains("center time")
+            || tl.contains("show time")
+            || tl.contains("show date");
+        if is_clock_vis {
+            out.insert(k.clone(), Value::Bool(false));
+        }
+    }
+    if out.is_empty() {
+        None
+    } else {
+        serde_json::to_string(&Value::Object(out)).ok()
+    }
+}
+
 pub fn resolve_quality_preset(quality: &str, width: Option<u32>, height: Option<u32>, fps: Option<u32>) -> (u32, u32, u32, u32) {
     let (def_w, def_h, def_fps, crf) = match quality.trim().to_ascii_lowercase().as_str() {
         "eco" => (1280, 720, 24, 24),
@@ -679,11 +740,12 @@ pub fn start_scene_convert(
     id: String,
     duration_sec: u32,
     quality: String,
+    hide_clock: bool,
     width: Option<u32>,
     height: Option<u32>,
     fps: Option<u32>,
 ) -> std::result::Result<Value, (String, String)> {
-    let duration_sec = duration_sec.clamp(4, 60);
+    let duration_sec = duration_sec.clamp(4, 300);
     let (width, height, fps, crf) = resolve_quality_preset(&quality, width, height, fps);
 
     let Some((env, item)) = find_we_item(&paths, &id) else {
@@ -743,6 +805,7 @@ pub fn start_scene_convert(
                 height,
                 fps,
                 crf,
+                hide_clock,
             );
             invalidate_we_cache();
             crate::sys::trim_working_set();
@@ -997,6 +1060,7 @@ fn run_scene_capture(
     height: u32,
     fps: u32,
     crf: u32,
+    hide_clock: bool,
 ) -> Result<String> {
     let win_title = format!("AGY_WE_CAP_{}", item.id);
     let project_json = item.dir.join("project.json");
@@ -1057,6 +1121,32 @@ fn run_scene_capture(
             0,
             win_capture::SWP_NOMOVE | win_capture::SWP_NOSIZE | win_capture::SWP_NOACTIVATE,
         );
+    }
+
+    // Automatically hide hardcoded built-in clock/date properties before recording so loops stay clean
+    if hide_clock {
+        if let Ok(raw_pj) = fs::read_to_string(&project_json) {
+            if let Ok(pj_val) = serde_json::from_str::<Value>(raw_pj.trim_start_matches('\u{FEFF}')) {
+                if let Some(props_json) = build_clock_hide_properties_json(&pj_val) {
+                    let raw_prop_arg = format!("RAW~{props_json}~END");
+                    let mut prop_cmd = Command::new(exe_path);
+                    prop_cmd
+                        .args([
+                            "-control",
+                            "applyProperties",
+                            "-properties",
+                            &raw_prop_arg,
+                            "-location",
+                            &win_title,
+                        ])
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .creation_flags(CREATE_NO_WINDOW);
+                    let _ = prop_cmd.status();
+                }
+            }
+        }
     }
 
     // Give shaders/textures ~1.2s to warm up
@@ -1220,6 +1310,7 @@ fn run_scene_capture(
     _height: u32,
     _fps: u32,
     _crf: u32,
+    _hide_clock: bool,
 ) -> Result<String> {
     Err("Scene capture is only supported on Windows with Wallpaper Engine".into())
 }

@@ -968,6 +968,10 @@ fn handle_we_convert(
         .and_then(Value::as_str)
         .unwrap_or("balanced")
         .to_string();
+    let hide_clock = parsed
+        .get("hideClock")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
     let width = parsed
         .get("width")
         .and_then(Value::as_u64)
@@ -981,7 +985,7 @@ fn handle_we_convert(
         .and_then(Value::as_u64)
         .map(|v| v as u32);
 
-    match we::start_scene_convert(Arc::clone(paths), id, duration_sec, quality, width, height, fps) {
+    match we::start_scene_convert(Arc::clone(paths), id, duration_sec, quality, hide_clock, width, height, fps) {
         Ok(val) => send_json(stream, "200 OK", &val),
         Err((status, msg)) => send_json(stream, &status, &json!({ "ok": false, "error": msg })),
     }

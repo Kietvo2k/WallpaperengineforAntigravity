@@ -82,6 +82,7 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     showCaptureOpts: false,
     durationSec: 10,
     quality: 'balanced',
+    hideClockOnCapture: true,
     convert: { running: false, id: '', title: '', stage: '', progress: 0, url: '', error: '' },
     ramLabel: '',
     updateInfo: null,
@@ -582,7 +583,12 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
       const resp = await fetch(`${base}/we/convert`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: item.id, durationSec: weState.durationSec || 10, quality: weState.quality || 'balanced' })
+        body: JSON.stringify({
+          id: item.id,
+          durationSec: weState.durationSec || 10,
+          quality: weState.quality || 'balanced',
+          hideClock: weState.hideClockOnCapture !== false
+        })
       });
       const info = await resp.json().catch(() => ({}));
       if (!resp.ok || !info.ok) { setStatusMsg(`Lỗi convert: ${info.error || resp.statusText}`); return; }
@@ -792,9 +798,9 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
           ${weState.showCaptureOpts ? `
             <div class="agy-apple-group" style="margin-bottom:8px;">
               <div class="agy-apple-row">
-                <span style="font-size:12px;color:#f5f5f7;">Độ dài quay Scene</span>
+                <span style="font-size:12px;color:#f5f5f7;">Độ dài quay Scene (tới 5 phút)</span>
                 <select id="agy-we-dur" style="background:rgba(255,255,255,0.1);color:#fff;border:none;border-radius:7px;padding:4px 8px;font-size:11.5px;outline:none;">
-                  ${[6, 10, 15, 30, 60].map((s) => `<option value="${s}" style="background:#161822;" ${weState.durationSec === s ? 'selected' : ''}>${s} giây</option>`).join('')}
+                  ${[6, 10, 15, 30, 60, 120, 180, 300].map((s) => `<option value="${s}" style="background:#161822;" ${weState.durationSec === s ? 'selected' : ''}>${s >= 60 ? `${s / 60} phút (${s}s)` : `${s} giây`}</option>`).join('')}
                 </select>
               </div>
               <div class="agy-apple-row">
@@ -805,6 +811,7 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
                   <option value="hd" style="background:#161822;" ${weState.quality === 'hd' ? 'selected' : ''}>HD (1080p · 30fps)</option>
                 </select>
               </div>
+              ${iosToggleRow('agy-we-hide-clk', 'Tự tắt đồng hồ cứng trong Scene khi quay', 'Tránh dính giờ chết vào vòng lặp MP4', weState.hideClockOnCapture !== false)}
             </div>
           ` : ''}
           <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:9px;">
@@ -918,6 +925,7 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     body.querySelector('#agy-we-refresh-btn')?.addEventListener('click', () => refreshAllServerData(true));
     body.querySelector('#agy-we-dur')?.addEventListener('change', (e) => { weState.durationSec = parseInt(e.target.value, 10) || 10; renderActiveTab(); });
     body.querySelector('#agy-we-qual')?.addEventListener('change', (e) => { weState.quality = e.target.value || 'balanced'; renderActiveTab(); });
+    body.querySelector('#agy-we-hide-clk')?.addEventListener('change', (e) => { weState.hideClockOnCapture = e.target.checked; });
     body.querySelectorAll('.agy-we-filter-btn').forEach((b) => b.addEventListener('click', () => { weState.filter = b.dataset.filter || 'all'; renderActiveTab(); }));
     body.querySelector('#agy-we-cancel-btn')?.addEventListener('click', async () => {
       const b = mediaBase();
