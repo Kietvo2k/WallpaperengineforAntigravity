@@ -254,14 +254,19 @@ pub fn discover_we_env(paths: &AppPaths) -> WeEnvironment {
 }
 
 pub fn detect_built_in_clock(project_val: &Value, title: &str, tags: &[String]) -> bool {
-    const KEYWORDS: &[&str] = &[
+    const TITLE_KEYWORDS: &[&str] = &[
         "clock",
         "digital clock",
         "analog clock",
         "time & date",
         "time and date",
+        "watch face",
         "24h",
         "12h",
+        "đồng hồ",
+    ];
+    const PROP_KEYWORDS: &[&str] = &[
+        "clock",
         "showtime",
         "show_time",
         "showclock",
@@ -272,18 +277,24 @@ pub fn detect_built_in_clock(project_val: &Value, title: &str, tags: &[String]) 
         "clock_format",
         "timeformat",
         "time_format",
+        "dateformat",
+        "date_format",
+        "24hour",
+        "12hour",
+        "24_hour",
+        "12_hour",
         "đồng hồ",
     ];
-    let has_kw = |s: &str| {
+    let has_any = |s: &str, list: &[&str]| {
         let low = s.to_lowercase();
-        KEYWORDS.iter().any(|k| low.contains(k))
+        list.iter().any(|k| low.contains(k))
     };
-    if has_kw(title) {
+    if has_any(title, TITLE_KEYWORDS) {
         return true;
     }
     if tags.iter().any(|t| {
         let low = t.to_lowercase();
-        low == "clock" || low == "time" || low == "calendar" || has_kw(&low)
+        low == "clock" || low == "time" || low == "calendar" || has_any(&low, TITLE_KEYWORDS)
     }) {
         return true;
     }
@@ -293,22 +304,18 @@ pub fn detect_built_in_clock(project_val: &Value, title: &str, tags: &[String]) 
         .and_then(Value::as_object)
     {
         for (k, v) in props {
-            let kl = k.to_ascii_lowercase();
-            if kl.contains("clock")
-                || kl.contains("24h")
-                || kl.contains("12h")
-                || kl == "time"
-                || kl.contains("timeformat")
-                || kl.contains("time_format")
-                || kl.contains("showtime")
-                || kl.contains("show_time")
-                || kl.contains("dateformat")
-                || kl.contains("date_format")
-            {
+            let kl = k.to_lowercase();
+            if has_any(&kl, PROP_KEYWORDS) {
                 return true;
             }
             if let Some(txt) = v.get("text").and_then(Value::as_str) {
-                if has_kw(txt) {
+                let tl = txt.to_lowercase();
+                if has_any(&tl, TITLE_KEYWORDS)
+                    || tl.contains("24h")
+                    || tl.contains("12h")
+                    || tl.contains("24-hour")
+                    || tl.contains("12-hour")
+                {
                     return true;
                 }
             }

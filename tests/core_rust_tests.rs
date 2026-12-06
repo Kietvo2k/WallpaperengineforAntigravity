@@ -123,7 +123,7 @@ fn we_detect_built_in_clock_titles_tags_properties_and_false_positives() {
     let prop_time = json!({
         "general": {
             "properties": {
-                "time": { "type": "bool", "value": true }
+                "show_time": { "type": "bool", "value": true }
             }
         }
     });
@@ -718,4 +718,108 @@ fn cdp_decode_chunked_extensions_and_overflow_safety() {
     // Malformed huge chunk length must return Err, never panic on integer overflow
     let overflow = b"ffffffffffffffff\r\nabc\r\n";
     assert!(decode_chunked(overflow).is_err());
+}
+
+#[test]
+fn we_detect_built_in_clock_no_false_positives_on_generic_time_props() {
+    let sci_fi_props = json!({
+        "general": {
+            "properties": {
+                "time": { "type": "slider", "text": "Animation Speed" },
+                "timeline_speed": { "type": "slider", "text": "Timeline Speed" },
+                "daytime_tint": { "type": "color", "text": "Tint" }
+            }
+        }
+    });
+    assert!(!detect_built_in_clock(
+        &sci_fi_props,
+        "4K SCI-FI Black Hole",
+        &["Sci-Fi".into(), "Space".into()]
+    ));
+    assert!(!detect_built_in_clock(
+        &sci_fi_props,
+        "Angled Waves",
+        &["Abstract".into()]
+    ));
+    assert!(!detect_built_in_clock(
+        &json!({}),
+        "[JJK] Yuji Itadori",
+        &["Anime".into()]
+    ));
+}
+
+#[test]
+fn config_migration_v1_to_v2_preserves_existing_values_and_is_idempotent() {
+    use agy_theme::config::{migrate_config_map, CURRENT_SCHEMA_VERSION};
+
+    let mut v1 = Map::new();
+    v1.insert("themeName".into(), json!("WLOP Cosmic"));
+    v1.insert("dimming".into(), json!(42));
+    v1.insert("ecoPauseOnBlur".into(), json!(false));
+
+    migrate_config_map(&mut v1);
+    assert_eq!(v1.get("schemaVersion"), Some(&json!(CURRENT_SCHEMA_VERSION)));
+    assert_eq!(v1.get("themeName"), Some(&json!("WLOP Cosmic")));
+    assert_eq!(v1.get("dimming"), Some(&json!(42)));
+    // Must not overwrite explicit user preference
+    assert_eq!(v1.get("ecoPauseOnBlur"), Some(&json!(false)));
+    assert_eq!(v1.get("clockAutoHideWe"), Some(&json!(true)));
+
+    // Idempotent second run
+    let snap = v1.clone();
+    migrate_config_map(&mut v1);
+    assert_eq!(v1, snap);
+}
+
+#[test]
+fn updater_handles_non_git_directory_safely_without_modifying_files() {
+    use agy_theme::updater::{apply_safe_update, check_for_update};
+
+    let tmp = TempDirGuard::new("agy_updater_nongit");
+    let paths = AppPaths::discover(Some(tmp.path()));
+
+    let chk = check_for_update(&paths);
+    assert_eq!(chk["ok"], true);
+    assert_eq!(chk["canAutoUpdate"], false);
+    assert_eq!(chk["updateAvailable"], false);
+
+    let app = apply_safe_update(&paths);
+    assert_eq!(app["ok"], false);
+    assert!(app["error"].as_str().unwrap_or("").contains("git"));
+}
+
+#[test]
+fn we_scan_cache_hits_and_invalidates_cleanly() {
+    use agy_theme::we::{invalidate_we_cache, scan_we_items_cached};
+
+    let tmp = TempDirGuard::new("agy_we_cache_test");
+    let root = tmp.path();
+    let we_dir = root.join("we");
+    let my_p = we_dir.join("projects").join("myprojects");
+    fs::create_dir_all(my_p.join("item1")).unwrap();
+    fs::write(
+        my_p.join("item1").join("project.json"),
+        json!({ "title": "First", "type": "web", "file": "index.html" }).to_string(),
+    )
+    .unwrap();
+
+    let paths = AppPaths::discover(Some(root));
+    let mut cfg = Map::new();
+    cfg.insert("wePath".into(), json!(we_dir.to_string_lossy().to_string()));
+    save_config_merge(&paths.config_json, &cfg).unwrap();
+
+    invalidate_we_cache();
+    let (_, items1) = scan_we_items_cached(&paths, false);
+    assert!(items1.iter().any(|i| i.id == "my_item1"));
+
+    // Add a second item on disk; cached call stays fast until invalidated or force_refresh=true
+    fs::create_dir_all(my_p.join("item2")).unwrap();
+    fs::write(
+        my_p.join("item2").join("project.json"),
+        json!({ "title": "Second", "type": "web", "file": "index.html" }).to_string(),
+    )
+    .unwrap();
+
+    let (_, items_refreshed) = scan_we_items_cached(&paths, true);
+    assert!(items_refreshed.iter().any(|i| i.id == "my_item2"));
 }

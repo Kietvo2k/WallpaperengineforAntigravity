@@ -62,15 +62,13 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     setWallpaperPeekMode,
     invalidateStateCache,
     syncEmptyGreeting,
-    playOneShotTaskAudio,
     playRandomTaskVoice,
     mountBootSequence,
     triggerSketchBloomReveal,
   } = ctx;
 
   const mediaBase = () => (window.__AGY_MEDIA_BASE_URL__ ? String(window.__AGY_MEDIA_BASE_URL__).replace(/\/+$/, '') : '');
-
-  const ACCENT_PRESETS = ['#f59e0b', '#38bdf8', '#a855f7', '#10b981', '#f43f5e', '#ec4899', '#eab308', '#6366f1'];
+  const ACCENT_PRESETS = ['#0a84ff', '#38bdf8', '#bf5af2', '#ff375f', '#ff9f0a', '#30d158', '#64d2ff', '#ffd60a'];
 
   const weState = window.__AGY_WE_CACHE__ || (window.__AGY_WE_CACHE__ = {
     loaded: false,
@@ -81,6 +79,7 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     items: [],
     filter: 'all',
     search: '',
+    showCaptureOpts: false,
     durationSec: 10,
     quality: 'balanced',
     convert: { running: false, id: '', title: '', stage: '', progress: 0, url: '', error: '' },
@@ -96,6 +95,203 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     }
   }
 
+  function ensureStudioStyles(accent) {
+    let style = document.getElementById('agy-studio-apple-css');
+    if (!style) {
+      style = document.createElement('style');
+      style.id = 'agy-studio-apple-css';
+      (document.head || document.documentElement).appendChild(style);
+    }
+    style.textContent = `
+      @keyframes agyDrawerIn {
+        from { opacity: 0; transform: translateX(26px) scale(0.985); }
+        to { opacity: 1; transform: translateX(0) scale(1); }
+      }
+      @keyframes agyTabFade {
+        from { opacity: 0; transform: translateY(5px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      #agy-custom-theme-modal-dialog {
+        --agy-acc: ${accent};
+        animation: agyDrawerIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        will-change: transform, opacity;
+      }
+      #agy-custom-theme-modal-dialog.agy-closing {
+        opacity: 0 !important;
+        transform: translateX(24px) scale(0.985) !important;
+        transition: transform 0.2s cubic-bezier(0.4, 0, 1, 1), opacity 0.18s ease !important;
+      }
+      #agy-custom-theme-modal-dialog * { box-sizing: border-box; }
+      #agy-theme-modal-body {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(255,255,255,0.18) transparent;
+      }
+      #agy-theme-modal-body::-webkit-scrollbar { width: 5px; }
+      #agy-theme-modal-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 999px; }
+      .agy-tab-pane { animation: agyTabFade 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+      .agy-apple-group {
+        background: rgba(28, 30, 38, 0.86);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 14px;
+        overflow: hidden;
+        margin-bottom: 14px;
+      }
+      .agy-apple-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 11px 14px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        transition: background-color 0.15s ease;
+      }
+      .agy-apple-row:last-child { border-bottom: none; }
+      .agy-apple-section-title {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: rgba(235, 235, 245, 0.55);
+        margin: 4px 0 7px 6px;
+      }
+      .agy-ios-switch {
+        position: relative;
+        width: 40px;
+        height: 23px;
+        flex-shrink: 0;
+        display: inline-block;
+        cursor: pointer;
+      }
+      .agy-ios-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+      .agy-ios-track {
+        position: absolute;
+        inset: 0;
+        border-radius: 999px;
+        background: rgba(120, 120, 128, 0.38);
+        transition: background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .agy-ios-track::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 19px;
+        height: 19px;
+        border-radius: 50%;
+        background: #ffffff;
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+        transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .agy-ios-switch input:checked + .agy-ios-track { background: var(--agy-acc); }
+      .agy-ios-switch input:checked + .agy-ios-track::after { transform: translateX(17px); }
+      .agy-seg {
+        display: flex;
+        padding: 3px;
+        border-radius: 10px;
+        background: rgba(118, 118, 128, 0.22);
+        gap: 2px;
+      }
+      .agy-seg-btn {
+        flex: 1;
+        padding: 6px 8px;
+        border: none;
+        border-radius: 8px;
+        background: transparent;
+        color: rgba(235, 235, 245, 0.72);
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background-color 0.18s ease, color 0.18s ease, transform 0.12s ease;
+        white-space: nowrap;
+      }
+      .agy-seg-btn:active { transform: scale(0.97); }
+      .agy-seg-btn.is-active {
+        background: rgba(255, 255, 255, 0.16);
+        color: #ffffff;
+        font-weight: 600;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
+      }
+      .agy-slider {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 4px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.14);
+        outline: none;
+        cursor: pointer;
+      }
+      .agy-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #ffffff;
+        box-shadow: 0 1px 6px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(0, 0, 0, 0.12);
+        transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .agy-slider::-webkit-slider-thumb:hover { transform: scale(1.14); }
+      .agy-media-card {
+        border-radius: 13px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(22, 24, 32, 0.94);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, box-shadow 0.2s ease;
+      }
+      .agy-media-card:hover {
+        transform: translateY(-1.5px);
+        border-color: rgba(255, 255, 255, 0.26);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+      }
+      .agy-media-card.is-selected {
+        border-color: var(--agy-acc);
+        box-shadow: 0 0 0 1px var(--agy-acc), 0 8px 24px rgba(0, 0, 0, 0.45);
+      }
+      .agy-media-banner {
+        height: 82px;
+        width: 100%;
+        position: relative;
+        overflow: hidden;
+        display: flex;
+        align-items: flex-end;
+        padding: 8px 11px;
+        background-color: #141722;
+      }
+      .agy-media-banner-bg {
+        position: absolute;
+        inset: 0;
+        background-size: cover;
+        background-position: center;
+        transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .agy-media-card:hover .agy-media-banner-bg { transform: scale(1.045); }
+      .agy-pill-btn {
+        padding: 5px 11px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.08);
+        color: #f5f5f7;
+        font-size: 11.5px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background-color 0.16s ease, transform 0.12s ease, border-color 0.16s ease;
+        white-space: nowrap;
+      }
+      .agy-pill-btn:hover { background: rgba(255, 255, 255, 0.15); }
+      .agy-pill-btn:active { transform: scale(0.96); }
+      .agy-pill-btn.is-primary {
+        background: var(--agy-acc);
+        border-color: var(--agy-acc);
+        color: #090d16;
+        font-weight: 600;
+      }
+      .agy-pill-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    `;
+  }
+
   function compressAvatarFile(file, callback) {
     const reader = new FileReader();
     reader.onload = () => {
@@ -107,19 +303,15 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
           canvas.width = size;
           canvas.height = size;
           const c2d = canvas.getContext('2d');
-          const natW = img.naturalWidth || size;
-          const natH = img.naturalHeight || size;
-          const side = Math.min(natW, natH);
-          const sx = Math.max(0, Math.floor((natW - side) / 2));
-          const sy = Math.max(0, Math.floor((natH - side) / 2));
+          const side = Math.min(img.naturalWidth || size, img.naturalHeight || size);
+          const sx = Math.max(0, Math.floor(((img.naturalWidth || size) - side) / 2));
+          const sy = Math.max(0, Math.floor(((img.naturalHeight || size) - side) / 2));
           c2d.drawImage(img, sx, sy, side, side, 0, 0, size, size);
           const out = canvas.toDataURL('image/webp', 0.88);
           canvas.width = 0;
           canvas.height = 0;
           callback(out && out.startsWith('data:image/webp') ? out : '');
-        } catch (e) {
-          callback(String(reader.result || ''));
-        }
+        } catch (e) { callback(String(reader.result || '')); }
       };
       img.onerror = () => callback(String(reader.result || ''));
       img.src = String(reader.result || '');
@@ -128,54 +320,32 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
   }
 
   function compressWallpaperImageFile(file, maxDim = 2560) {
-    if (!file || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
-      return Promise.resolve(file);
-    }
+    if (!file || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return Promise.resolve(file);
     const lowerName = String(file.name || '').toLowerCase();
     const lowerType = String(file.type || '').toLowerCase();
-    if (lowerType === 'image/gif' || lowerType === 'image/svg+xml' || /\.(gif|svg)$/i.test(lowerName)) {
-      return Promise.resolve(file);
-    }
+    if (lowerType === 'image/gif' || lowerType === 'image/svg+xml' || /\.(gif|svg)$/i.test(lowerName)) return Promise.resolve(file);
     return new Promise((resolve) => {
       const objUrl = URL.createObjectURL(file);
       const img = new Image();
       const cleanup = () => { try { URL.revokeObjectURL(objUrl); } catch (e) {} };
       img.onload = () => {
         try {
-          const natW = img.naturalWidth || 0;
-          const natH = img.naturalHeight || 0;
-          const longest = Math.max(natW, natH);
-          if (!longest || (longest <= maxDim && file.size <= 1.5 * 1024 * 1024)) {
-            cleanup();
-            resolve(file);
-            return;
-          }
+          const longest = Math.max(img.naturalWidth || 0, img.naturalHeight || 0);
+          if (!longest || (longest <= maxDim && file.size <= 1.5 * 1024 * 1024)) { cleanup(); resolve(file); return; }
           const scale = longest > maxDim ? (maxDim / longest) : 1;
-          const targetW = Math.max(1, Math.round(natW * scale));
-          const targetH = Math.max(1, Math.round(natH * scale));
           const canvas = document.createElement('canvas');
-          canvas.width = targetW;
-          canvas.height = targetH;
+          canvas.width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+          canvas.height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
           const c2d = canvas.getContext('2d');
           if (!c2d) { cleanup(); resolve(file); return; }
-          c2d.drawImage(img, 0, 0, targetW, targetH);
+          c2d.drawImage(img, 0, 0, canvas.width, canvas.height);
           cleanup();
-          if (typeof canvas.toBlob === 'function') {
-            canvas.toBlob((blob) => {
-              canvas.width = 0;
-              canvas.height = 0;
-              if (blob && blob.size > 0 && (longest > maxDim || blob.size < file.size)) {
-                const base = String(file.name || 'wallpaper').replace(/\.[^.]+$/, '');
-                resolve(new File([blob], `${base}.webp`, { type: 'image/webp' }));
-              } else {
-                resolve(file);
-              }
-            }, 'image/webp', 0.88);
-          } else {
-            canvas.width = 0;
-            canvas.height = 0;
-            resolve(file);
-          }
+          canvas.toBlob((blob) => {
+            canvas.width = 0; canvas.height = 0;
+            if (blob && blob.size > 0 && (longest > maxDim || blob.size < file.size)) {
+              resolve(new File([blob], `${String(file.name || 'wallpaper').replace(/\.[^.]+$/, '')}.webp`, { type: 'image/webp' }));
+            } else resolve(file);
+          }, 'image/webp', 0.88);
         } catch (e) { cleanup(); resolve(file); }
       };
       img.onerror = () => { cleanup(); resolve(file); };
@@ -225,41 +395,53 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
 
   function closeDrawer() {
     const bd = document.getElementById('agy-custom-theme-modal-backdrop');
-    if (bd) bd.style.display = 'none';
+    const dlg = document.getElementById('agy-custom-theme-modal-dialog');
     if (typeof setWallpaperPeekMode === 'function') setWallpaperPeekMode(false);
     stopWePoll();
+    if (dlg && bd && bd.style.display !== 'none') {
+      dlg.classList.add('agy-closing');
+      setTimeout(() => {
+        dlg.classList.remove('agy-closing');
+        bd.style.display = 'none';
+      }, 190);
+    } else if (bd) {
+      bd.style.display = 'none';
+    }
   }
 
   function openCustomThemeModal() {
+    const st = getState();
+    const mainTheme = THEMES[st.themeName] || THEMES[DEFAULT_THEME_KEY] || {};
+    const accent = (st.accentColor && /^#[0-9a-f]{6}$/i.test(st.accentColor)) ? st.accentColor : (mainTheme.primary || '#0a84ff');
+    ensureStudioStyles(accent);
+
     let backdrop = document.getElementById('agy-custom-theme-modal-backdrop');
     if (!backdrop) {
       backdrop = document.createElement('div');
       backdrop.id = 'agy-custom-theme-modal-backdrop';
-      backdrop.style.cssText = 'position:fixed;inset:0;z-index:99999;pointer-events:none;display:flex;justify-content:flex-end;align-items:stretch;';
+      backdrop.style.cssText = 'position:fixed;inset:0;z-index:99999;pointer-events:none;display:flex;justify-content:flex-end;align-items:stretch;padding:12px;';
       backdrop.innerHTML = `
-        <aside id="agy-custom-theme-modal-dialog" style="pointer-events:auto;width:410px;max-width:94vw;height:100vh;display:flex;flex-direction:column;background:rgba(11,13,20,0.95);border-left:1px solid rgba(255,255,255,0.14);box-shadow:-16px 0 48px rgba(0,0,0,0.72);font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#f4f4f5;transition:width 0.18s ease;">
-          <div id="agy-custom-theme-modal-header" style="display:flex;justify-content:space-between;align-items:center;padding:13px 16px;border-bottom:1px solid rgba(255,255,255,0.09);gap:8px;flex-shrink:0;">
+        <aside id="agy-custom-theme-modal-dialog" style="pointer-events:auto;width:430px;max-width:calc(100vw - 24px);height:calc(100vh - 24px);border-radius:18px;display:flex;flex-direction:column;background:rgba(18,20,28,0.96);border:1px solid rgba(255,255,255,0.13);box-shadow:0 24px 64px rgba(0,0,0,0.75), inset 0 1px 0 rgba(255,255,255,0.08);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',system-ui,sans-serif;color:#f5f5f7;overflow:hidden;transition:width 0.24s cubic-bezier(0.22,1,0.36,1);">
+          <div id="agy-custom-theme-modal-header" style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px 12px 18px;border-bottom:1px solid rgba(255,255,255,0.07);gap:8px;flex-shrink:0;">
             <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-              <span style="font-size:14.5px;font-weight:700;color:#ffffff;letter-spacing:-0.2px;white-space:nowrap;">Theme Studio</span>
-              <span id="agy-custom-theme-badge" style="font-size:10.5px;padding:2px 7px;border-radius:9999px;font-weight:600;border:1px solid rgba(255,255,255,0.16);white-space:nowrap;">v2</span>
+              <span style="font-size:15px;font-weight:700;color:#ffffff;letter-spacing:-0.02em;">Theme Studio</span>
+              <span id="agy-custom-theme-badge" style="font-size:10px;padding:2px 7px;border-radius:999px;font-weight:600;background:rgba(255,255,255,0.1);color:rgba(255,255,255,0.8);">v2</span>
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
-              <button id="agy-peek-wp-btn" type="button" title="Ẩn tạm khung chat để ngắm toàn bộ hình nền" style="padding:4px 9px;border-radius:7px;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.35);color:#bae6fd;font-size:11.5px;font-weight:500;cursor:pointer;white-space:nowrap;">👁 Xem nền</button>
-              <button id="agy-drawer-wide-btn" type="button" title="Mở rộng / Thu gọn bảng" style="width:28px;height:28px;border-radius:7px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#d4d4d8;font-size:12px;cursor:pointer;">↔</button>
-              <button id="agy-theme-modal-close-btn" type="button" title="Đóng (Esc)" style="width:28px;height:28px;border-radius:7px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#d4d4d8;font-size:13px;cursor:pointer;">✕</button>
+              <button id="agy-peek-wp-btn" type="button" class="agy-pill-btn" title="Ẩn tạm khung chat để ngắm toàn bộ hình nền">👁 Xem nền</button>
+              <button id="agy-drawer-wide-btn" type="button" class="agy-pill-btn" style="padding:5px 8px;" title="Mở rộng / Thu gọn">↔</button>
+              <button id="agy-theme-modal-close-btn" type="button" class="agy-pill-btn" style="padding:5px 9px;" title="Đóng (Esc)">✕</button>
             </div>
           </div>
-          <div id="agy-studio-tabs" style="display:flex;gap:3px;padding:8px 12px 0 12px;border-bottom:1px solid rgba(255,255,255,0.09);flex-shrink:0;overflow-x:auto;"></div>
-          <div id="agy-studio-status-bar" style="display:none;padding:6px 14px;font-size:11.5px;color:#93c5fd;background:rgba(15,23,42,0.75);border-bottom:1px solid rgba(255,255,255,0.06);flex-shrink:0;"></div>
-          <div id="agy-theme-modal-body" style="flex:1;overflow-y:auto;padding:14px 16px 24px 16px;"></div>
-          <div id="agy-studio-footer" style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-top:1px solid rgba(255,255,255,0.09);background:rgba(7,9,15,0.88);gap:8px;flex-shrink:0;">
-            <div style="display:flex;align-items:center;gap:6px;font-size:11px;color:#a1a1aa;min-width:0;">
-              <span style="color:#34d399;">●</span>
-              <span id="agy-studio-ram-text" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Rust Live</span>
+          <div id="agy-studio-tabs" style="padding:10px 14px 8px 14px;flex-shrink:0;"></div>
+          <div id="agy-studio-status-bar" style="display:none;margin:0 14px 8px 14px;padding:7px 11px;border-radius:10px;font-size:11.5px;color:#bae6fd;background:rgba(14,165,233,0.14);border:1px solid rgba(56,189,248,0.28);flex-shrink:0;"></div>
+          <div id="agy-theme-modal-body" style="flex:1;overflow-y:auto;padding:4px 14px 20px 14px;"></div>
+          <div id="agy-studio-footer" style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-top:1px solid rgba(255,255,255,0.07);background:rgba(12,14,20,0.92);gap:8px;flex-shrink:0;">
+            <div style="display:flex;align-items:center;gap:6px;font-size:11px;color:rgba(235,235,245,0.58);">
+              <span style="width:7px;height:7px;border-radius:50%;background:#30d158;display:inline-block;"></span>
+              <span id="agy-studio-ram-text">Rust Live</span>
             </div>
-            <div style="display:flex;align-items:center;gap:6px;">
-              <button id="agy-safe-fallback-btn" type="button" title="Khôi phục nhanh về nền tĩnh Midnight Obsidian an toàn" style="padding:4px 9px;border-radius:7px;background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.38);color:#fcd34d;font-size:11.5px;font-weight:500;cursor:pointer;">Safe Mode</button>
-            </div>
+            <button id="agy-safe-fallback-btn" type="button" class="agy-pill-btn" style="border-color:rgba(255,159,10,0.4);background:rgba(255,159,10,0.14);color:#ffd60a;" title="Khôi phục nhanh về nền tĩnh Midnight Obsidian an toàn">Safe Mode</button>
           </div>
         </aside>
       `;
@@ -270,7 +452,7 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
         const dlg = document.getElementById('agy-custom-theme-modal-dialog');
         if (!dlg) return;
         window.__AGY_DRAWER_WIDE__ = !window.__AGY_DRAWER_WIDE__;
-        dlg.style.width = window.__AGY_DRAWER_WIDE__ ? '540px' : '410px';
+        dlg.style.width = window.__AGY_DRAWER_WIDE__ ? '560px' : '430px';
       });
       backdrop.querySelector('#agy-peek-wp-btn').addEventListener('click', () => {
         const next = !window.__AGY_PEEK_ACTIVE__;
@@ -279,24 +461,16 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
       });
       backdrop.querySelector('#agy-safe-fallback-btn').addEventListener('click', async () => {
         const base = mediaBase();
-        if (base) {
-          try { await fetch(`${base}/we/safe_reset`, { method: 'POST' }); } catch (e) {}
-        }
-        if (typeof triggerSafeFallback === 'function') {
-          triggerSafeFallback('Manual Safe Mode');
-        }
-        setStatusMsg('Đã bật Safe Mode — về nền tĩnh Midnight Obsidian an toàn ✓');
-        renderActiveTab();
+        if (base) { try { await fetch(`${base}/we/safe_reset`, { method: 'POST' }); } catch (e) {} }
+        if (typeof triggerSafeFallback === 'function') triggerSafeFallback('Manual Safe Mode');
+        setStatusMsg('Đã bật Safe Mode — về nền tĩnh Midnight Obsidian ✓');
+        renderShell();
       });
 
-      if (window.__AGY_MODAL_AC__) {
-        try { window.__AGY_MODAL_AC__.abort(); } catch (e) {}
-      }
+      if (window.__AGY_MODAL_AC__) { try { window.__AGY_MODAL_AC__.abort(); } catch (e) {} }
       window.__AGY_MODAL_AC__ = new AbortController();
       window.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && backdrop.style.display !== 'none') {
-          closeDrawer();
-        }
+        if (e.key === 'Escape' && backdrop.style.display !== 'none') closeDrawer();
       }, { signal: window.__AGY_MODAL_AC__.signal });
     }
 
@@ -308,11 +482,7 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
   function setStatusMsg(msg) {
     const bar = document.getElementById('agy-studio-status-bar');
     if (!bar) return;
-    if (!msg) {
-      bar.style.display = 'none';
-      bar.textContent = '';
-      return;
-    }
+    if (!msg) { bar.style.display = 'none'; bar.textContent = ''; return; }
     bar.style.display = 'block';
     bar.textContent = msg;
   }
@@ -372,10 +542,7 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     let inFlight = false;
     window.__AGY_WE_POLL__ = setInterval(async () => {
       const bd = document.getElementById('agy-custom-theme-modal-backdrop');
-      if (!bd || bd.style.display === 'none') {
-        stopWePoll();
-        return;
-      }
+      if (!bd || bd.style.display === 'none') { stopWePoll(); return; }
       if (inFlight) return;
       inFlight = true;
       try {
@@ -402,40 +569,27 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
             return;
           }
         }
-        if ((window.__AGY_STUDIO_TAB__ || 'wallpaper') === 'wallpaper') {
-          renderActiveTab();
-        }
-      } catch (e) {} finally {
-        inFlight = false;
-      }
+        if ((window.__AGY_STUDIO_TAB__ || 'wallpaper') === 'wallpaper') renderActiveTab();
+      } catch (e) {} finally { inFlight = false; }
     }, 600);
   }
 
   async function startWeConvert(item) {
     const base = mediaBase();
     if (!base || !item) return;
-    setStatusMsg(`Đang khởi động quay Scene "${item.title}" (${weState.durationSec}s · ${weState.quality})...`);
+    setStatusMsg(`Đang quay Scene "${item.title}" (${weState.durationSec}s · ${weState.quality})...`);
     try {
       const resp = await fetch(`${base}/we/convert`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: item.id,
-          durationSec: weState.durationSec || 10,
-          quality: weState.quality || 'balanced'
-        })
+        body: JSON.stringify({ id: item.id, durationSec: weState.durationSec || 10, quality: weState.quality || 'balanced' })
       });
       const info = await resp.json().catch(() => ({}));
-      if (!resp.ok || !info.ok) {
-        setStatusMsg(`Lỗi convert: ${info.error || resp.statusText}`);
-        return;
-      }
+      if (!resp.ok || !info.ok) { setStatusMsg(`Lỗi convert: ${info.error || resp.statusText}`); return; }
       weState.convert = { running: true, id: item.id, title: item.title, stage: 'opening', progress: 5, url: '', error: '' };
       renderActiveTab();
       startWePoll();
-    } catch (e) {
-      setStatusMsg(`Lỗi kết nối Media Server: ${e.message}`);
-    }
+    } catch (e) { setStatusMsg(`Lỗi kết nối Media Server: ${e.message}`); }
   }
 
   const TABS = [
@@ -443,20 +597,19 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     ['clock', 'Đồng hồ'],
     ['chat', 'Thanh Chat'],
     ['ui', 'Giao diện'],
-    ['fx', 'Hiệu ứng']
+    ['fx', 'Hệ thống']
   ];
 
   function renderShell() {
     const activeTab = window.__AGY_STUDIO_TAB__ || 'wallpaper';
     const st = getState();
     const mainTheme = THEMES[st.themeName] || THEMES[DEFAULT_THEME_KEY] || {};
-    const accent = (st.accentColor && /^#[0-9a-f]{6}$/i.test(st.accentColor)) ? st.accentColor : (mainTheme.primary || '#38bdf8');
+    const accent = (st.accentColor && /^#[0-9a-f]{6}$/i.test(st.accentColor)) ? st.accentColor : (mainTheme.primary || '#0a84ff');
+    ensureStudioStyles(accent);
+
     const tabHost = document.getElementById('agy-studio-tabs');
     if (tabHost) {
-      tabHost.innerHTML = TABS.map(([id, label]) => {
-        const active = activeTab === id;
-        return `<button type="button" class="agy-tab-btn" data-tab="${id}" style="padding:7px 9px;font-size:12px;font-weight:${active ? '600' : '400'};color:${active ? '#ffffff' : '#a1a1aa'};background:${active ? 'rgba(255,255,255,0.08)' : 'transparent'};border:none;border-bottom:2px solid ${active ? accent : 'transparent'};border-radius:7px 7px 0 0;cursor:pointer;white-space:nowrap;">${label}</button>`;
-      }).join('');
+      tabHost.innerHTML = `<div class="agy-seg">${TABS.map(([id, label]) => `<button type="button" class="agy-seg-btn agy-tab-btn ${activeTab === id ? 'is-active' : ''}" data-tab="${id}">${label}</button>`).join('')}</div>`;
       tabHost.querySelectorAll('.agy-tab-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           window.__AGY_STUDIO_TAB__ = btn.dataset.tab;
@@ -469,37 +622,30 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     renderActiveTab();
   }
 
-  function cardBox(title, subtitle, innerHtml) {
+  function iosToggleRow(id, label, desc, checked) {
     return `
-      <div style="border:1px solid rgba(255,255,255,0.1);background:rgba(20,23,34,0.72);border-radius:11px;padding:12px 13px;margin-bottom:12px;">
-        ${title ? `<div style="font-size:13px;font-weight:600;color:#ffffff;margin-bottom:${subtitle ? '2px' : '10px'};">${title}</div>` : ''}
-        ${subtitle ? `<div style="font-size:11.5px;color:#a1a1aa;margin-bottom:10px;line-height:1.4;">${subtitle}</div>` : ''}
-        ${innerHtml}
-      </div>
-    `;
-  }
-
-  function sliderRow(id, label, min, max, val, unit, accent) {
-    return `
-      <div style="margin-bottom:10px;">
-        <div style="display:flex;justify-content:space-between;font-size:12px;color:#d4d4d8;margin-bottom:4px;">
-          <span>${label}</span>
-          <span id="${id}-val" style="font-family:ui-monospace,Consolas,monospace;color:#ffffff;">${val}${unit}</span>
-        </div>
-        <input id="${id}" type="range" min="${min}" max="${max}" value="${val}" style="width:100%;cursor:pointer;accent-color:${accent};height:5px;" />
-      </div>
-    `;
-  }
-
-  function toggleRow(id, label, desc, checked, accent) {
-    return `
-      <label style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;background:rgba(0,0,0,0.28);border:1px solid rgba(255,255,255,0.08);margin-bottom:8px;cursor:pointer;">
+      <div class="agy-apple-row">
         <div style="min-width:0;">
-          <div style="font-size:12.5px;font-weight:500;color:#f4f4f5;">${label}</div>
-          ${desc ? `<div style="font-size:11px;color:#a1a1aa;margin-top:1px;">${desc}</div>` : ''}
+          <div style="font-size:13px;font-weight:500;color:#f5f5f7;">${label}</div>
+          ${desc ? `<div style="font-size:11px;color:rgba(235,235,245,0.52);margin-top:2px;">${desc}</div>` : ''}
         </div>
-        <input id="${id}" type="checkbox" ${checked ? 'checked' : ''} style="accent-color:${accent};width:15px;height:15px;cursor:pointer;flex-shrink:0;" />
-      </label>
+        <label class="agy-ios-switch">
+          <input id="${id}" type="checkbox" ${checked ? 'checked' : ''} />
+          <span class="agy-ios-track"></span>
+        </label>
+      </div>
+    `;
+  }
+
+  function appleSliderRow(id, label, min, max, val, unit) {
+    return `
+      <div class="agy-apple-row" style="flex-direction:column;align-items:stretch;gap:7px;">
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;color:#f5f5f7;">
+          <span>${label}</span>
+          <span id="${id}-val" style="font-variant-numeric:tabular-nums;color:rgba(235,235,245,0.68);font-weight:500;">${val}${unit}</span>
+        </div>
+        <input id="${id}" class="agy-slider" type="range" min="${min}" max="${max}" value="${val}" />
+      </div>
     `;
   }
 
@@ -509,10 +655,10 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     const tab = window.__AGY_STUDIO_TAB__ || 'wallpaper';
     const st = getState();
     const mainTheme = THEMES[st.themeName] || THEMES[DEFAULT_THEME_KEY] || {};
-    const accent = (st.accentColor && /^#[0-9a-f]{6}$/i.test(st.accentColor)) ? st.accentColor : (mainTheme.primary || '#38bdf8');
+    const accent = (st.accentColor && /^#[0-9a-f]{6}$/i.test(st.accentColor)) ? st.accentColor : (mainTheme.primary || '#0a84ff');
 
     if (tab === 'wallpaper') renderWallpaperTab(body, st, mainTheme, accent);
-    else if (tab === 'clock') renderClockTab(body, st, accent);
+    else if (tab === 'clock') renderClockTab(body, st);
     else if (tab === 'chat') renderChatTab(body, st, accent);
     else if (tab === 'ui') renderUiTab(body, st, mainTheme, accent);
     else renderFxTab(body, st, accent);
@@ -538,8 +684,8 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
 
     const conv = weState.convert || {};
     const stageLabels = {
-      opening: 'Đang mở cửa sổ Scene...',
-      recording: 'Đang quay vòng lặp (không đổi Desktop)...',
+      opening: 'Đang mở cửa sổ Scene độc lập...',
+      recording: 'Đang quay vòng lặp mượt (không đổi Desktop)...',
       finalizing: 'Đang nén MP4 H.264...',
       cancelling: 'Đang hủy...',
       done: 'Hoàn tất ✓',
@@ -548,76 +694,75 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     };
     const convBanner = conv.running
       ? `
-        <div style="margin-bottom:10px;padding:9px 11px;border-radius:9px;border:1px solid rgba(56,189,248,0.4);background:rgba(12,24,42,0.88);">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
-            <span style="font-size:11.5px;font-weight:600;color:#e0f2fe;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(conv.title || conv.id)} · ${conv.progress || 0}%</span>
-            <button id="agy-we-cancel-btn" type="button" style="padding:2px 8px;border-radius:6px;border:1px solid rgba(248,113,113,0.45);background:rgba(239,68,68,0.18);color:#fca5a5;font-size:11px;cursor:pointer;">Hủy</button>
+        <div style="margin-bottom:10px;padding:10px 12px;border-radius:12px;border:1px solid rgba(56,189,248,0.35);background:rgba(14,24,42,0.88);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;">
+            <span style="font-size:12px;font-weight:600;color:#e0f2fe;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(conv.title || conv.id)} · ${conv.progress || 0}%</span>
+            <button id="agy-we-cancel-btn" type="button" class="agy-pill-btn" style="padding:2px 9px;border-color:rgba(255,69,58,0.45);background:rgba(255,69,58,0.16);color:#ff6961;">Hủy</button>
           </div>
-          <div style="font-size:11px;color:#93c5fd;margin-bottom:5px;">${escapeHtml(stageLabels[conv.stage] || conv.stage)}</div>
-          <div style="height:5px;border-radius:9999px;background:rgba(255,255,255,0.1);overflow:hidden;">
+          <div style="font-size:11px;color:#93c5fd;margin-bottom:6px;">${escapeHtml(stageLabels[conv.stage] || conv.stage)}</div>
+          <div style="height:4px;border-radius:999px;background:rgba(255,255,255,0.12);overflow:hidden;">
             <div style="height:100%;width:${Math.max(4, Math.min(100, Number(conv.progress) || 0))}%;background:${accent};transition:width 0.25s ease;"></div>
           </div>
         </div>
       `
       : (conv.error && conv.stage === 'error'
-        ? `<div style="margin-bottom:8px;padding:7px 10px;border-radius:8px;border:1px solid rgba(239,68,68,0.4);background:rgba(69,10,10,0.55);color:#fecaca;font-size:11.5px;">Lỗi: ${escapeHtml(conv.error)}</div>`
+        ? `<div style="margin-bottom:10px;padding:8px 11px;border-radius:10px;background:rgba(255,69,58,0.14);border:1px solid rgba(255,69,58,0.35);color:#ff8a80;font-size:11.5px;">Lỗi: ${escapeHtml(conv.error)}</div>`
         : '');
 
-    const weCardsHtml = (!weState.installed && items.length === 0 && weState.loaded)
+    const weGridHtml = (!weState.installed && items.length === 0 && weState.loaded)
       ? `
-        <div style="padding:12px;border-radius:10px;border:1px dashed rgba(56,189,248,0.4);background:rgba(14,24,42,0.55);font-size:12px;color:#e0f2fe;line-height:1.5;">
-          <div style="font-weight:600;margin-bottom:4px;">Không tìm thấy Wallpaper Engine trên máy này</div>
-          <div style="color:#a1a1aa;font-size:11.5px;margin-bottom:8px;">Không sao cả! Bạn vẫn có thể tải trực tiếp <b>Video (.mp4/.webm)</b> hoặc <b>Ảnh nền</b> từ máy lên để dùng làm nền động cho Antigravity trên Windows, macOS và Linux.</div>
-          <button id="agy-no-we-upload-btn" type="button" style="padding:5px 11px;border-radius:7px;background:${accent};color:#090d16;font-weight:600;font-size:11.5px;border:none;cursor:pointer;">+ Tải Video / Ảnh từ máy lên ngay</button>
+        <div style="padding:14px;border-radius:13px;border:1px dashed rgba(56,189,248,0.38);background:rgba(14,24,42,0.5);text-align:center;">
+          <div style="font-size:13px;font-weight:600;color:#ffffff;margin-bottom:4px;">Chưa cài Wallpaper Engine</div>
+          <div style="font-size:11.5px;color:rgba(235,235,245,0.65);margin-bottom:10px;line-height:1.45;">Bạn vẫn có thể tải trực tiếp Video (.mp4/.webm) hoặc Ảnh nền từ máy lên để custom hoàn chỉnh trên mọi hệ điều hành.</div>
+          <button id="agy-no-we-upload-btn" type="button" class="agy-pill-btn is-primary">+ Tải Video / Ảnh lên ngay</button>
         </div>
       `
       : (filtered.length === 0
-      ? `<div style="padding:14px;text-align:center;color:#a1a1aa;font-size:12px;">${weState.loaded ? 'Không tìm thấy wallpaper khớp bộ lọc.' : 'Đang quét thư viện Wallpaper Engine...'}</div>`
-      : `
-        <div style="display:grid;grid-template-columns:1fr;gap:10px;max-height:330px;overflow-y:auto;padding-right:2px;">
-          ${filtered.map((it) => {
-            const isSelected = Boolean(
-              (st.weActiveId && st.weActiveId === it.id && (st.wpMode === 'video' || st.wpMode === 'web'))
-              || (it.convertedUrl && st.wpMode === 'video' && isSameMediaUrl(st.customVideo, it.convertedUrl))
-              || (it.directUrl && st.wpMode === 'web' && isSameMediaUrl(st.customWeb, it.directUrl))
-              || (it.directUrl && st.wpMode === 'video' && isSameMediaUrl(st.customVideo, it.directUrl))
-            );
-            const thumbUrl = it.previewUrl && base ? `${base}/${it.previewUrl}` : '';
-            const bannerBg = thumbUrl
-              ? `linear-gradient(180deg, rgba(0,0,0,0.12) 0%, rgba(12,13,18,0.88) 100%), url('${sanitizeCssUrl(thumbUrl)}')`
-              : 'linear-gradient(135deg, rgba(30,41,59,0.9), rgba(15,23,42,0.95))';
-            const badgeText = it.kind === 'scene' ? (it.convertedUrl ? 'SCENE • MP4' : 'SCENE') : it.kind.toUpperCase();
-            const clockTag = it.hasBuiltInClock ? `<span style="font-size:9.5px;padding:1.5px 6px;border-radius:9999px;background:rgba(245,158,11,0.28);border:1px solid rgba(251,191,36,0.5);color:#fef08a;font-weight:600;">Có đồng hồ</span>` : '';
-            let actionBtn = '';
-            if (it.kind === 'video' || it.kind === 'web' || it.convertedUrl) {
-              actionBtn = `
-                <div style="display:flex;gap:5px;flex-shrink:0;">
-                  <button type="button" class="agy-we-apply-btn" data-id="${escapeHtml(it.id)}" style="padding:4px 10px;border-radius:7px;border:1px solid ${accent};background:${isSelected ? accent : 'rgba(255,255,255,0.08)'};color:${isSelected ? '#090d16' : '#f4f4f5'};font-size:11px;font-weight:600;cursor:pointer;">${isSelected ? 'Đang dùng ✓' : 'Áp dụng'}</button>
-                  ${it.kind === 'scene' ? `<button type="button" class="agy-we-convert-btn" data-id="${escapeHtml(it.id)}" ${conv.running ? 'disabled' : ''} title="Quay lại vòng lặp" style="padding:4px 7px;border-radius:7px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.05);color:#d4d4d8;font-size:11px;cursor:pointer;">↻</button>` : ''}
+        ? `<div style="padding:16px;text-align:center;color:rgba(235,235,245,0.5);font-size:12px;">${weState.loaded ? 'Không tìm thấy wallpaper phù hợp.' : 'Đang quét thư viện Wallpaper Engine...'}</div>`
+        : `
+          <div style="display:grid;grid-template-columns:1fr;gap:10px;max-height:340px;overflow-y:auto;padding-right:2px;">
+            ${filtered.map((it) => {
+              const isSelected = Boolean(
+                (st.weActiveId && st.weActiveId === it.id && (st.wpMode === 'video' || st.wpMode === 'web'))
+                || (it.convertedUrl && st.wpMode === 'video' && isSameMediaUrl(st.customVideo, it.convertedUrl))
+                || (it.directUrl && st.wpMode === 'web' && isSameMediaUrl(st.customWeb, it.directUrl))
+                || (it.directUrl && st.wpMode === 'video' && isSameMediaUrl(st.customVideo, it.directUrl))
+              );
+              const thumbUrl = it.previewUrl && base ? `${base}/${it.previewUrl}` : '';
+              const badgeText = it.kind === 'scene' ? (it.convertedUrl ? 'SCENE • MP4' : 'SCENE') : it.kind.toUpperCase();
+              const clockTag = it.hasBuiltInClock ? `<span style="font-size:9.5px;padding:2px 7px;border-radius:999px;background:rgba(255,159,10,0.28);border:1px solid rgba(255,214,10,0.45);color:#ffd60a;font-weight:600;">Có đồng hồ</span>` : '';
+              let actionBtn = '';
+              if (it.kind === 'video' || it.kind === 'web' || it.convertedUrl) {
+                actionBtn = `
+                  <div style="display:flex;gap:5px;flex-shrink:0;">
+                    <button type="button" class="agy-pill-btn agy-we-apply-btn ${isSelected ? 'is-primary' : ''}" data-id="${escapeHtml(it.id)}">${isSelected ? 'Đang dùng ✓' : 'Áp dụng'}</button>
+                    ${it.kind === 'scene' ? `<button type="button" class="agy-pill-btn agy-we-convert-btn" data-id="${escapeHtml(it.id)}" ${conv.running ? 'disabled' : ''} style="padding:5px 8px;" title="Quay lại vòng lặp">↻</button>` : ''}
+                  </div>
+                `;
+              } else {
+                const canConv = weState.exeFound && weState.ffmpegFound && !conv.running;
+                actionBtn = `<button type="button" class="agy-pill-btn agy-we-convert-btn" data-id="${escapeHtml(it.id)}" ${canConv ? '' : 'disabled'} style="border-color:rgba(255,159,10,0.45);background:rgba(255,159,10,0.16);color:#ffd60a;">Quay ${weState.durationSec}s</button>`;
+              }
+              return `
+                <div class="agy-media-card ${isSelected ? 'is-selected' : ''}">
+                  <div class="agy-media-banner">
+                    <div class="agy-media-banner-bg" style="${thumbUrl ? `background-image:url('${sanitizeCssUrl(thumbUrl)}');` : 'background:linear-gradient(135deg,#1e293b,#0f172a);'}"></div>
+                    <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0.1) 0%,rgba(14,16,24,0.88) 100%);pointer-events:none;"></div>
+                    <div style="position:absolute;top:8px;left:10px;display:flex;gap:5px;align-items:center;z-index:2;">
+                      <span style="font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(10,12,20,0.72);border:1px solid rgba(255,255,255,0.18);color:#f5f5f7;">${badgeText}</span>
+                      ${clockTag}
+                    </div>
+                    <span style="position:relative;z-index:2;font-size:13.5px;font-weight:600;color:#ffffff;text-shadow:0 1px 6px rgba(0,0,0,0.9);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;">${escapeHtml(it.title)}</span>
+                  </div>
+                  <div style="padding:8px 11px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                    <span style="font-size:11px;color:rgba(235,235,245,0.58);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;">${it.kind === 'web' ? 'Web độc lập Desktop' : (it.kind === 'video' ? 'Video stream trực tiếp' : (it.convertedUrl ? 'MP4 vòng lặp sẵn sàng' : 'Scene 3D • Quay vòng lặp MP4'))}</span>
+                    ${actionBtn}
+                  </div>
                 </div>
               `;
-            } else {
-              const canConv = weState.exeFound && weState.ffmpegFound && !conv.running;
-              actionBtn = `<button type="button" class="agy-we-convert-btn" data-id="${escapeHtml(it.id)}" ${canConv ? '' : 'disabled'} style="padding:4px 10px;border-radius:7px;border:1px solid rgba(251,191,36,0.45);background:rgba(245,158,11,0.18);color:#fde68a;font-size:11px;font-weight:500;cursor:${canConv ? 'pointer' : 'not-allowed'};opacity:${canConv ? '1' : '0.45'};flex-shrink:0;">Quay ${weState.durationSec}s → MP4</button>`;
-            }
-            return `
-              <div style="border-radius:11px;border:${isSelected ? `1.5px solid #f4f4f5` : '1px solid rgba(255,255,255,0.14)'};background:rgba(12,13,18,0.92);overflow:hidden;display:flex;flex-direction:column;">
-                <div style="height:76px;width:100%;background-image:${bannerBg};background-size:cover;background-position:center;background-repeat:no-repeat;position:relative;display:flex;align-items:flex-end;padding:8px 12px;">
-                  <div style="position:absolute;top:7px;left:9px;display:flex;gap:5px;align-items:center;">
-                    <span style="font-size:9.5px;font-weight:700;padding:1.5px 6px;border-radius:9999px;background:rgba(9,11,18,0.78);border:1px solid rgba(255,255,255,0.2);color:#e4e4e7;">${badgeText}</span>
-                    ${clockTag}
-                  </div>
-                  <span style="position:relative;z-index:2;font-size:13px;font-weight:600;color:#ffffff;text-shadow:0 1px 6px rgba(0,0,0,0.9);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;">${escapeHtml(it.title)}</span>
-                </div>
-                <div style="padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                  <span style="font-size:11px;color:#a1a1aa;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.kind === 'web' ? 'Web iframe • Độc lập Desktop' : (it.kind === 'video' ? 'Video stream • Độc lập Desktop' : (it.convertedUrl ? 'MP4 vòng lặp sẵn sàng' : 'Scene 3D/Shader • Cần quay MP4'))}</span>
-                  ${actionBtn}
-                </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      `);
+            }).join('')}
+          </div>
+        `);
 
     const savedVideos = getMediaLibrary('video');
     const savedImages = getMediaLibrary('image');
@@ -626,94 +771,113 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     const savedList = isVid ? savedVideos : savedImages;
 
     body.innerHTML = `
-      ${cardBox('Chế độ nền & Hiệu năng (Eco)', 'Tách biệt hoàn toàn với nền Desktop. Hỗ trợ video dài không tốn RAM.', `
-        <div style="display:flex;gap:6px;margin-bottom:10px;">
-          ${[['image', 'Ảnh tĩnh'], ['video', 'Video động'], ['web', 'Web WE']].map(([m, l]) => `
-            <button type="button" class="agy-mode-pick" data-mode="${m}" style="flex:1;padding:6px 8px;border-radius:8px;font-size:12px;font-weight:${st.wpMode === m ? '600' : '400'};cursor:pointer;border:1px solid ${st.wpMode === m ? accent : 'rgba(255,255,255,0.12)'};background:${st.wpMode === m ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.28)'};color:${st.wpMode === m ? '#ffffff' : '#a1a1aa'};">${l}</button>
-          `).join('')}
-        </div>
-        <div style="display:flex;gap:8px;margin-bottom:8px;">
-          <label style="flex:1;text-align:center;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);color:#f4f4f5;font-size:12px;cursor:pointer;">
-            + Tải Ảnh / Video dài (tới 500 MB)
+      <div class="agy-tab-pane">
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;">
+          <div class="agy-seg" style="flex:1;">
+            ${[['image', 'Ảnh tĩnh'], ['video', 'Video động'], ['web', 'Web WE']].map(([m, l]) => `<button type="button" class="agy-seg-btn agy-mode-pick ${st.wpMode === m ? 'is-active' : ''}" data-mode="${m}">${l}</button>`).join('')}
+          </div>
+          <label class="agy-pill-btn" style="padding:7px 11px;flex-shrink:0;" title="Tải ảnh hoặc video dài tới 500 MB">
+            + Tải lên
             <input id="agy-wp-upload" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,video/*" style="display:none;" />
           </label>
         </div>
-        <div style="margin-bottom:10px;padding:7px 10px;border-radius:8px;border:1px solid rgba(245,158,11,0.3);background:rgba(245,158,11,0.09);color:#fde68a;font-size:11px;line-height:1.45;">
-          ⚠ <b>Lưu ý tài nguyên:</b> Video 4K/60fps, video dung lượng lớn (&gt;50 MB) hoặc WebGL nặng có thể tăng mức dùng GPU/pin trên máy cấu hình thấp. Khuyên bật <b>Eco Mode</b> bên dưới (hoặc dùng <b>Safe Mode</b> nếu thấy giật).
-        </div>
-        ${toggleRow('agy-wp-toggle', 'Bật hình nền tùy chỉnh', '', st.wpEnabled, accent)}
-        ${toggleRow('agy-eco-blur-toggle', 'Eco Mode: Tự dừng video khi chuyển app khác', 'Giảm GPU về 0% khi bạn rời cửa sổ Antigravity', st.ecoPauseOnBlur, accent)}
-        ${sliderRow('agy-dim-slider', 'Độ tối nền (Dimming)', 15, 92, st.dimming, '%', accent)}
-        ${sliderRow('agy-blur-slider', 'Độ mờ kính Pre-baked (120fps)', 0, 16, st.glassBlur, 'px', accent)}
-      `)}
 
-      ${cardBox('Wallpaper Engine Studio', 'Độc lập Desktop · Hỗ trợ quay Scene dài tới 60s với preset tiết kiệm GPU.', `
-        <div style="display:flex;gap:6px;margin-bottom:8px;">
-          <input id="agy-we-search" type="text" value="${escapeHtml(weState.search)}" placeholder="Tìm wallpaper..." style="flex:1;padding:5px 9px;border-radius:7px;background:rgba(0,0,0,0.38);border:1px solid rgba(255,255,255,0.14);color:#f4f4f5;font-size:12px;" />
-          <button id="agy-we-refresh-btn" type="button" style="padding:5px 9px;border-radius:7px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#f4f4f5;font-size:11.5px;cursor:pointer;">↻</button>
+        <div class="agy-apple-section-title">Wallpaper Engine (Độc lập Desktop)</div>
+        <div style="margin-bottom:14px;">
+          <div style="display:flex;gap:6px;margin-bottom:8px;">
+            <input id="agy-we-search" type="text" value="${escapeHtml(weState.search)}" placeholder="Tìm trong ${counts.all} wallpaper..." style="flex:1;padding:7px 11px;border-radius:10px;background:rgba(118,118,128,0.2);border:1px solid rgba(255,255,255,0.08);color:#ffffff;font-size:12.5px;outline:none;" />
+            <button id="agy-we-opts-toggle" type="button" class="agy-pill-btn" style="border-radius:10px;padding:6px 9px;" title="Tùy chọn quay Scene">⚙</button>
+            <button id="agy-we-refresh-btn" type="button" class="agy-pill-btn" style="border-radius:10px;padding:6px 9px;" title="Làm mới thư viện">↻</button>
+          </div>
+          ${weState.showCaptureOpts ? `
+            <div class="agy-apple-group" style="margin-bottom:8px;">
+              <div class="agy-apple-row">
+                <span style="font-size:12px;color:#f5f5f7;">Độ dài quay Scene</span>
+                <select id="agy-we-dur" style="background:rgba(255,255,255,0.1);color:#fff;border:none;border-radius:7px;padding:4px 8px;font-size:11.5px;outline:none;">
+                  ${[6, 10, 15, 30, 60].map((s) => `<option value="${s}" style="background:#161822;" ${weState.durationSec === s ? 'selected' : ''}>${s} giây</option>`).join('')}
+                </select>
+              </div>
+              <div class="agy-apple-row">
+                <span style="font-size:12px;color:#f5f5f7;">Chất lượng & GPU</span>
+                <select id="agy-we-qual" style="background:rgba(255,255,255,0.1);color:#fff;border:none;border-radius:7px;padding:4px 8px;font-size:11.5px;outline:none;">
+                  <option value="eco" style="background:#161822;" ${weState.quality === 'eco' ? 'selected' : ''}>Eco (720p · 24fps)</option>
+                  <option value="balanced" style="background:#161822;" ${weState.quality === 'balanced' ? 'selected' : ''}>Cân bằng (720p · 30fps)</option>
+                  <option value="hd" style="background:#161822;" ${weState.quality === 'hd' ? 'selected' : ''}>HD (1080p · 30fps)</option>
+                </select>
+              </div>
+            </div>
+          ` : ''}
+          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:9px;">
+            ${[['all', `Tất cả (${counts.all})`], ['scene', `Scene (${counts.scene})`], ['video', `Video (${counts.video})`], ['web', `Web (${counts.web})`], ['ready', `Sẵn sàng (${counts.ready})`]].map(([k, l]) => `
+              <button type="button" class="agy-pill-btn agy-we-filter-btn ${weState.filter === k ? 'is-primary' : ''}" data-filter="${k}" style="padding:3.5px 9px;font-size:11px;">${l}</button>
+            `).join('')}
+          </div>
+          ${convBanner}
+          ${weGridHtml}
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
-          <select id="agy-we-dur" style="background:rgba(0,0,0,0.45);color:#f4f4f5;border:1px solid rgba(255,255,255,0.14);border-radius:7px;padding:4px 7px;font-size:11.5px;">
-            ${[6, 10, 15, 30, 60].map((s) => `<option value="${s}" ${weState.durationSec === s ? 'selected' : ''}>Quay Scene: ${s} giây</option>`).join('')}
-          </select>
-          <select id="agy-we-qual" style="background:rgba(0,0,0,0.45);color:#f4f4f5;border:1px solid rgba(255,255,255,0.14);border-radius:7px;padding:4px 7px;font-size:11.5px;">
-            <option value="eco" ${weState.quality === 'eco' ? 'selected' : ''}>Eco (720p · 24fps)</option>
-            <option value="balanced" ${weState.quality === 'balanced' ? 'selected' : ''}>Cân bằng (720p · 30fps)</option>
-            <option value="hd" ${weState.quality === 'hd' ? 'selected' : ''}>HD (1080p · 30fps)</option>
-          </select>
-        </div>
-        <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:9px;">
-          ${[['all', `Tất cả (${counts.all})`], ['scene', `Scene (${counts.scene})`], ['video', `Video (${counts.video})`], ['web', `Web (${counts.web})`], ['ready', `Sẵn sàng (${counts.ready})`]].map(([k, l]) => `
-            <button type="button" class="agy-we-filter-btn" data-filter="${k}" style="padding:3px 8px;border-radius:6px;font-size:11px;cursor:pointer;border:1px solid ${weState.filter === k ? accent : 'rgba(255,255,255,0.12)'};background:${weState.filter === k ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.28)'};color:${weState.filter === k ? '#ffffff' : '#a1a1aa'};">${l}</button>
-          `).join('')}
-        </div>
-        ${convBanner}
-        ${weCardsHtml}
-      `)}
 
-      ${cardBox('Theme Presets & Media đã lưu', '', `
-        <div style="display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:${savedList.length && !isWeb ? '12px' : '0'};">
+        <div class="agy-apple-section-title">Theme Presets mặc định</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">
           ${THEME_KEYS.map((name) => {
             const th = THEMES[name];
             const sel = name === st.themeName && !st.customVideo && !st.customWp && !st.customWeb;
             const wpThumb = resolveMediaUrl(th.wallpaper);
-            const thumbBg = wpThumb
-              ? `linear-gradient(180deg, rgba(0,0,0,0.12) 0%, rgba(12,13,18,0.88) 100%), url('${sanitizeCssUrl(wpThumb)}')`
-              : (th.pureBg || th.bg);
+            const bannerStyle = wpThumb
+              ? `background-image:url('${sanitizeCssUrl(wpThumb)}');background-position:${th.bgPosition || 'center'};`
+              : `background:${th.pureBg || th.bg};`;
             return `
-              <button type="button" class="agy-preset-pick" data-name="${escapeHtml(name)}" style="text-align:left;padding:0;border-radius:11px;border:${sel ? '1.5px solid #f4f4f5' : '1px solid rgba(255,255,255,0.14)'};background:rgba(12,13,18,0.92);overflow:hidden;cursor:pointer;display:flex;flex-direction:column;width:100%;">
-                <div style="height:72px;width:100%;background-image:${thumbBg};background-size:cover;background-position:${th.bgPosition || 'center'};background-repeat:no-repeat;position:relative;display:flex;align-items:flex-end;padding:8px 12px;">
-                  <span style="font-size:13.5px;font-weight:600;color:#ffffff;text-shadow:0 1px 6px rgba(0,0,0,0.85);">${escapeHtml(name)}</span>
+              <button type="button" class="agy-media-card agy-preset-pick ${sel ? 'is-selected' : ''}" data-name="${escapeHtml(name)}" style="padding:0;text-align:left;cursor:pointer;width:100%;">
+                <div class="agy-media-banner" style="height:76px;">
+                  <div class="agy-media-banner-bg" style="${bannerStyle}"></div>
+                  <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0.08) 0%,rgba(14,16,24,0.88) 100%);pointer-events:none;"></div>
+                  <span style="position:relative;z-index:2;font-size:13px;font-weight:600;color:#ffffff;text-shadow:0 1px 6px rgba(0,0,0,0.9);">${escapeHtml(name)}</span>
                 </div>
-                <div style="padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;">
-                  <span style="font-size:11.5px;color:#a1a1aa;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(th.concept || (th.wallpaperVideo ? 'Live Video' : 'Static Preset'))}</span>
+                <div style="padding:7px 10px;display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;">
+                  <span style="font-size:10.5px;color:rgba(235,235,245,0.58);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(th.concept || (th.wallpaperVideo ? 'Live Video' : 'Static'))}</span>
                   <span style="flex-shrink:0;">${sel ? CHECK_SVG : ''}</span>
                 </div>
               </button>
             `;
           }).join('')}
         </div>
+
         ${(!isWeb && savedList.length > 0) ? `
-          <div style="font-size:11.5px;color:#a1a1aa;margin-bottom:6px;">${isVid ? 'Video đã lưu / đã convert:' : 'Ảnh đã lưu:'}</div>
-          <div style="display:flex;flex-direction:column;gap:6px;max-height:150px;overflow-y:auto;">
+          <div class="agy-apple-section-title">${isVid ? 'Video đã lưu / đã convert' : 'Ảnh nền đã lưu'} (${savedList.length})</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">
             ${savedList.map((it) => {
               const sel = isVid ? isSameMediaUrl(st.customVideo, it.url) : isSameMediaUrl(st.customWp, it.url);
+              const resolved = resolveMediaUrl(it.url);
               return `
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;border:${sel ? `1px solid ${accent}` : '1px solid rgba(255,255,255,0.1)'};background:rgba(0,0,0,0.3);">
-                  <button type="button" class="agy-saved-pick" data-url="${escapeHtml(it.url)}" data-kind="${isVid ? 'video' : 'image'}" style="flex:1;text-align:left;background:none;border:none;color:${sel ? '#ffffff' : '#d4d4d8'};font-size:11.5px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(it.name || deriveMediaName(it.url))}</button>
-                  <button type="button" class="agy-saved-del" data-url="${escapeHtml(it.url)}" data-kind="${isVid ? 'video' : 'image'}" style="background:none;border:none;color:#fca5a5;font-size:12px;cursor:pointer;padding:0 4px;">✕</button>
+                <div class="agy-media-card ${sel ? 'is-selected' : ''}" style="cursor:pointer;">
+                  <div class="agy-media-banner agy-saved-pick" data-url="${escapeHtml(it.url)}" data-kind="${isVid ? 'video' : 'image'}" style="height:72px;">
+                    ${isVid
+                      ? `<video class="agy-saved-vid-thumb" src="${escapeHtml(resolved)}#t=0.5" muted loop playsinline preload="metadata" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;"></video>`
+                      : `<div class="agy-media-banner-bg" style="background-image:url('${sanitizeCssUrl(resolved)}');"></div>`}
+                    <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0.12) 0%,rgba(14,16,24,0.88) 100%);pointer-events:none;"></div>
+                    <button type="button" class="agy-saved-del" data-url="${escapeHtml(it.url)}" data-kind="${isVid ? 'video' : 'image'}" title="Xóa" style="position:absolute;top:6px;right:6px;z-index:3;width:22px;height:22px;border-radius:50%;border:none;background:rgba(0,0,0,0.65);color:#ff6961;font-size:11px;cursor:pointer;">✕</button>
+                    <span style="position:relative;z-index:2;font-size:11.5px;font-weight:600;color:#ffffff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;">${escapeHtml(it.name || deriveMediaName(it.url))}</span>
+                  </div>
                 </div>
               `;
             }).join('')}
           </div>
         ` : ''}
-      `)}
+
+        <div class="agy-apple-section-title">Tinh chỉnh nền & Tiết kiệm GPU</div>
+        <div class="agy-apple-group">
+          ${iosToggleRow('agy-wp-toggle', 'Hiển thị hình nền', '', st.wpEnabled)}
+          ${iosToggleRow('agy-eco-blur-toggle', 'Eco Mode (Tự dừng khi rời cửa sổ)', 'Đưa GPU decode về 0% khi chuyển app khác', st.ecoPauseOnBlur)}
+          ${appleSliderRow('agy-dim-slider', 'Độ tối nền (Dimming)', 15, 92, st.dimming, '%')}
+          ${appleSliderRow('agy-blur-slider', 'Độ mờ kính Pre-baked', 0, 16, st.glassBlur, 'px')}
+        </div>
+        <div style="padding:9px 12px;border-radius:11px;background:rgba(255,159,10,0.1);border:1px solid rgba(255,159,10,0.25);color:rgba(255,214,10,0.9);font-size:11px;line-height:1.45;">
+          ⚠ Video 4K/60fps hoặc dung lượng &gt;50 MB có thể tăng tiêu thụ GPU/pin. Khuyên bật <b>Eco Mode</b> hoặc dùng preset <b>Eco 720p</b>.
+        </div>
+      </div>
     `;
 
-    body.querySelectorAll('.agy-mode-pick').forEach((b) => b.addEventListener('click', () => {
-      applyTheme({ wpMode: b.dataset.mode, wpEnabled: true });
-      renderActiveTab();
-    }));
+    body.querySelectorAll('.agy-mode-pick').forEach((b) => b.addEventListener('click', () => { applyTheme({ wpMode: b.dataset.mode, wpEnabled: true }); renderActiveTab(); }));
+    body.querySelector('#agy-no-we-upload-btn')?.addEventListener('click', () => body.querySelector('#agy-wp-upload')?.click());
     body.querySelector('#agy-wp-toggle')?.addEventListener('change', (e) => applyTheme({ wpEnabled: e.target.checked }));
     body.querySelector('#agy-eco-blur-toggle')?.addEventListener('change', (e) => applyTheme({ ecoPauseOnBlur: e.target.checked }));
     body.querySelector('#agy-dim-slider')?.addEventListener('input', (e) => {
@@ -726,32 +890,22 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
       body.querySelector('#agy-blur-slider-val').textContent = `${v}px`;
       applyTheme({ glassBlur: v }, { debounceSave: true });
     });
-    body.querySelector('#agy-no-we-upload-btn')?.addEventListener('click', () => {
-      body.querySelector('#agy-wp-upload')?.click();
-    });
     body.querySelector('#agy-wp-upload')?.addEventListener('change', async (e) => {
-      const file = e.target.files && e.target.files[0];
+      const file = e.target.files?.[0];
       if (!file) return;
       const isVideo = (file.type && file.type.startsWith('video/')) || /\.(mp4|webm|mov|m4v)$/i.test(file.name || '');
       const mb = (file.size / (1024 * 1024)).toFixed(1);
-      const heavyWarn = (isVideo && file.size > 35 * 1024 * 1024)
-        ? ` ⚠ File lớn (${mb} MB) có thể tốn GPU/pin — nên bật Eco Mode.`
-        : '';
-      setStatusMsg((isVideo ? `Đang stream nạp video (${mb} MB)...` : 'Đang nén WebP & nạp ảnh...') + heavyWarn);
+      const warn = (isVideo && file.size > 35 * 1024 * 1024) ? ` ⚠ File lớn (${mb} MB) — khuyên bật Eco Mode.` : '';
+      setStatusMsg((isVideo ? `Đang nạp video (${mb} MB)...` : 'Đang tối ưu WebP...') + warn);
       const prepared = isVideo ? file : await compressWallpaperImageFile(file, 2560);
       const uploaded = await uploadMediaToServer(prepared, isVideo ? 'custom.mp4' : 'custom.webp');
       if (uploaded && uploaded.url) {
         upsertSavedMedia(isVideo ? 'video' : 'image', { url: uploaded.url, name: uploaded.name || prepared.name });
-        if (isVideo) {
-          applyTheme({ wpMode: 'video', customVideo: uploaded.url, customWeb: '', weActiveId: '', weActiveHasClock: false, wpEnabled: true });
-        } else {
-          applyTheme({ wpMode: 'image', customWp: uploaded.url, customWeb: '', weActiveId: '', weActiveHasClock: false, wpEnabled: true });
-        }
+        if (isVideo) applyTheme({ wpMode: 'video', customVideo: uploaded.url, customWeb: '', weActiveId: '', weActiveHasClock: false, wpEnabled: true });
+        else applyTheme({ wpMode: 'image', customWp: uploaded.url, customWeb: '', weActiveId: '', weActiveHasClock: false, wpEnabled: true });
         setStatusMsg(`Đã nạp "${uploaded.name || prepared.name}" ✓`);
         renderActiveTab();
-      } else {
-        setStatusMsg('Không tải được file (vượt 500 MB hoặc Media Server chưa phản hồi).');
-      }
+      } else setStatusMsg('Không tải được file (vượt 500 MB hoặc Media Server chưa phản hồi).');
       e.target.value = '';
     });
     body.querySelector('#agy-we-search')?.addEventListener('input', (e) => {
@@ -760,19 +914,11 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
       const inp = body.querySelector('#agy-we-search');
       if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
     });
+    body.querySelector('#agy-we-opts-toggle')?.addEventListener('click', () => { weState.showCaptureOpts = !weState.showCaptureOpts; renderActiveTab(); });
     body.querySelector('#agy-we-refresh-btn')?.addEventListener('click', () => refreshAllServerData(true));
-    body.querySelector('#agy-we-dur')?.addEventListener('change', (e) => {
-      weState.durationSec = parseInt(e.target.value, 10) || 10;
-      renderActiveTab();
-    });
-    body.querySelector('#agy-we-qual')?.addEventListener('change', (e) => {
-      weState.quality = e.target.value || 'balanced';
-      renderActiveTab();
-    });
-    body.querySelectorAll('.agy-we-filter-btn').forEach((b) => b.addEventListener('click', () => {
-      weState.filter = b.dataset.filter || 'all';
-      renderActiveTab();
-    }));
+    body.querySelector('#agy-we-dur')?.addEventListener('change', (e) => { weState.durationSec = parseInt(e.target.value, 10) || 10; renderActiveTab(); });
+    body.querySelector('#agy-we-qual')?.addEventListener('change', (e) => { weState.quality = e.target.value || 'balanced'; renderActiveTab(); });
+    body.querySelectorAll('.agy-we-filter-btn').forEach((b) => b.addEventListener('click', () => { weState.filter = b.dataset.filter || 'all'; renderActiveTab(); }));
     body.querySelector('#agy-we-cancel-btn')?.addEventListener('click', async () => {
       const b = mediaBase();
       if (b) { try { await fetch(`${b}/we/convert_cancel`, { method: 'POST' }); } catch (e) {} }
@@ -782,14 +928,10 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
       const item = items.find((x) => x.id === btn.dataset.id);
       if (!item) return;
       const hasClk = Boolean(item.hasBuiltInClock);
-      if (item.kind === 'web' && item.directUrl) {
-        applyTheme({ wpMode: 'web', customWeb: item.directUrl, customVideo: '', weActiveId: item.id, weActiveHasClock: hasClk, wpEnabled: true });
-      } else if (item.kind === 'video' && item.directUrl) {
-        applyTheme({ wpMode: 'video', customVideo: item.directUrl, customWeb: '', weActiveId: item.id, weActiveHasClock: hasClk, wpEnabled: true });
-      } else if (item.convertedUrl) {
-        applyTheme({ wpMode: 'video', customVideo: item.convertedUrl, customWeb: '', weActiveId: item.id, weActiveHasClock: hasClk, wpEnabled: true });
-      }
-      setStatusMsg(hasClk ? `Đang dùng "${item.title}" (tự ẩn đồng hồ phụ vì nền đã có đồng hồ) ✓` : `Đang dùng "${item.title}" ✓`);
+      if (item.kind === 'web' && item.directUrl) applyTheme({ wpMode: 'web', customWeb: item.directUrl, customVideo: '', weActiveId: item.id, weActiveHasClock: hasClk, wpEnabled: true });
+      else if (item.kind === 'video' && item.directUrl) applyTheme({ wpMode: 'video', customVideo: item.directUrl, customWeb: '', weActiveId: item.id, weActiveHasClock: hasClk, wpEnabled: true });
+      else if (item.convertedUrl) applyTheme({ wpMode: 'video', customVideo: item.convertedUrl, customWeb: '', weActiveId: item.id, weActiveHasClock: hasClk, wpEnabled: true });
+      setStatusMsg(hasClk ? `Đang dùng "${item.title}" (tự ẩn đồng hồ phụ) ✓` : `Đang dùng "${item.title}" ✓`);
       renderActiveTab();
     }));
     body.querySelectorAll('.agy-we-convert-btn').forEach((btn) => btn.addEventListener('click', () => {
@@ -799,72 +941,71 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     body.querySelectorAll('.agy-preset-pick').forEach((btn) => btn.addEventListener('click', () => {
       const name = btn.dataset.name;
       const th = THEMES[name] || {};
-      applyTheme({
-        themeName: name,
-        bubbleName: name,
-        wpMode: th.wallpaperVideo ? 'video' : 'image',
-        customWp: '',
-        customVideo: '',
-        customWeb: '',
-        weActiveId: '',
-        weActiveHasClock: false,
-        wpEnabled: true
-      });
+      applyTheme({ themeName: name, bubbleName: name, wpMode: th.wallpaperVideo ? 'video' : 'image', customWp: '', customVideo: '', customWeb: '', weActiveId: '', weActiveHasClock: false, wpEnabled: true });
       renderShell();
     }));
-    body.querySelectorAll('.agy-saved-pick').forEach((btn) => btn.addEventListener('click', () => {
-      const url = btn.dataset.url;
-      const kind = btn.dataset.kind;
-      if (kind === 'video') applyTheme({ wpMode: 'video', customVideo: url, customWeb: '', weActiveId: '', weActiveHasClock: false, wpEnabled: true });
-      else applyTheme({ wpMode: 'image', customWp: url, customWeb: '', weActiveId: '', weActiveHasClock: false, wpEnabled: true });
-      renderActiveTab();
-    }));
-    body.querySelectorAll('.agy-saved-del').forEach((btn) => btn.addEventListener('click', () => {
+    body.querySelectorAll('.agy-saved-pick').forEach((el) => {
+      const vid = el.querySelector('.agy-saved-vid-thumb');
+      if (vid) {
+        el.addEventListener('mouseenter', () => vid.play().catch(() => {}));
+        el.addEventListener('mouseleave', () => vid.pause());
+      }
+      el.addEventListener('click', () => {
+        if (el.dataset.kind === 'video') applyTheme({ wpMode: 'video', customVideo: el.dataset.url, customWeb: '', weActiveId: '', weActiveHasClock: false, wpEnabled: true });
+        else applyTheme({ wpMode: 'image', customWp: el.dataset.url, customWeb: '', weActiveId: '', weActiveHasClock: false, wpEnabled: true });
+        renderActiveTab();
+      });
+    });
+    body.querySelectorAll('.agy-saved-del').forEach((btn) => btn.addEventListener('click', (e) => {
+      e.stopPropagation();
       deleteSavedMediaItem(btn.dataset.kind, btn.dataset.url, () => renderActiveTab());
     }));
   }
 
-  function renderClockTab(body, st, accent) {
+  function renderClockTab(body, st) {
     const weClockNotice = (st.weActiveHasClock && st.clockAutoHideWe && (st.wpMode === 'video' || st.wpMode === 'web'))
-      ? `<div style="margin-bottom:10px;padding:8px 10px;border-radius:8px;border:1px solid rgba(245,158,11,0.4);background:rgba(245,158,11,0.12);color:#fde68a;font-size:11.5px;">Nền Wallpaper Engine hiện tại đã có sẵn đồng hồ, nên đồng hồ Antigravity đang tự ẩn để tránh chồng chữ. Bạn có thể tắt mục Tự ẩn bên dưới nếu vẫn muốn hiện.</div>`
+      ? `<div style="margin-bottom:12px;padding:9px 12px;border-radius:11px;border:1px solid rgba(255,159,10,0.38);background:rgba(255,159,10,0.12);color:#ffd60a;font-size:11.5px;line-height:1.45;">Nền Wallpaper Engine hiện tại đã có sẵn đồng hồ, nên đồng hồ Antigravity đang tự ẩn để tránh chồng chữ.</div>`
       : '';
 
     body.innerHTML = `
-      ${weClockNotice}
-      ${cardBox('Widget Thời gian (Đồng hồ)', 'Tự dừng cập nhật khi ẩn cửa sổ (0% CPU nền).', `
-        ${toggleRow('agy-clk-en', 'Hiển thị Đồng hồ', 'Hiển thị giờ & ngày trực tiếp trên giao diện Antigravity', st.clockEnabled, accent)}
-        ${toggleRow('agy-clk-autohide', 'Tự ẩn khi nền WE đã có đồng hồ', 'Tránh trùng 2 đồng hồ trên cùng màn hình', st.clockAutoHideWe, accent)}
-        <div style="margin-top:8px;margin-bottom:10px;">
-          <div style="font-size:12px;color:#d4d4d8;margin-bottom:5px;">Vị trí hiển thị</div>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
-            ${[['center', 'Giữa màn trống'], ['top-right', 'Góc trên phải'], ['above-chat', 'Góc dưới phải']].map(([pos, label]) => `
-              <button type="button" class="agy-clk-pos" data-pos="${pos}" style="padding:6px 6px;border-radius:8px;font-size:11.5px;cursor:pointer;border:1px solid ${st.clockPosition === pos ? accent : 'rgba(255,255,255,0.12)'};background:${st.clockPosition === pos ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.28)'};color:${st.clockPosition === pos ? '#ffffff' : '#a1a1aa'};font-weight:${st.clockPosition === pos ? '600' : '400'};">${label}</button>
-            `).join('')}
-          </div>
+      <div class="agy-tab-pane">
+        ${weClockNotice}
+        <div class="agy-apple-section-title">Hiển thị Đồng hồ</div>
+        <div class="agy-apple-group">
+          ${iosToggleRow('agy-clk-en', 'Bật Widget Đồng hồ', 'Tự dừng timer khi ẩn cửa sổ (0% CPU)', st.clockEnabled)}
+          ${iosToggleRow('agy-clk-autohide', 'Tự ẩn khi nền WE có đồng hồ', 'Tránh trùng 2 đồng hồ trên màn hình', st.clockAutoHideWe)}
+          ${iosToggleRow('agy-clk-24h', 'Định dạng 24 giờ', '', st.clockFormat24)}
+          ${iosToggleRow('agy-clk-sec', 'Hiển thị giây (:ss)', '', st.clockShowSeconds)}
+          ${iosToggleRow('agy-clk-date', 'Hiển thị thứ & ngày tháng', '', st.clockShowDate)}
         </div>
-        <div style="margin-bottom:10px;">
-          <div style="font-size:12px;color:#d4d4d8;margin-bottom:5px;">Phong cách hiển thị</div>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
-            ${[['minimal', 'Minimal'], ['glass', 'Glass Pill'], ['neon', 'Neon Accent']].map(([styleKey, label]) => `
-              <button type="button" class="agy-clk-style" data-style="${styleKey}" style="padding:6px 6px;border-radius:8px;font-size:11.5px;cursor:pointer;border:1px solid ${st.clockStyle === styleKey ? accent : 'rgba(255,255,255,0.12)'};background:${st.clockStyle === styleKey ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.28)'};color:${st.clockStyle === styleKey ? '#ffffff' : '#a1a1aa'};font-weight:${st.clockStyle === styleKey ? '600' : '400'};">${label}</button>
-            `).join('')}
+
+        <div class="agy-apple-section-title">Vị trí & Phong cách</div>
+        <div class="agy-apple-group">
+          <div class="agy-apple-row" style="flex-direction:column;align-items:stretch;gap:7px;">
+            <span style="font-size:12px;color:rgba(235,235,245,0.68);">Vị trí</span>
+            <div class="agy-seg">
+              ${[['center', 'Giữa màn trống'], ['top-right', 'Góc trên phải'], ['above-chat', 'Góc dưới phải']].map(([pos, l]) => `<button type="button" class="agy-seg-btn agy-clk-pos ${st.clockPosition === pos ? 'is-active' : ''}" data-pos="${pos}">${l}</button>`).join('')}
+            </div>
           </div>
+          <div class="agy-apple-row" style="flex-direction:column;align-items:stretch;gap:7px;">
+            <span style="font-size:12px;color:rgba(235,235,245,0.68);">Kiểu hiển thị</span>
+            <div class="agy-seg">
+              ${[['minimal', 'Minimal'], ['glass', 'Glass Pill'], ['neon', 'Neon Accent']].map(([k, l]) => `<button type="button" class="agy-seg-btn agy-clk-style ${st.clockStyle === k ? 'is-active' : ''}" data-style="${k}">${l}</button>`).join('')}
+            </div>
+          </div>
+          ${appleSliderRow('agy-clk-size', 'Cỡ chữ đồng hồ', 14, 64, st.clockSize, 'px')}
+          ${appleSliderRow('agy-clk-opa', 'Độ rõ đồng hồ', 30, 100, st.clockOpacity, '%')}
         </div>
-        ${toggleRow('agy-clk-24h', 'Định dạng 24 giờ', 'Tắt để dùng 12h AM/PM', st.clockFormat24, accent)}
-        ${toggleRow('agy-clk-sec', 'Hiển thị giây (:ss)', '', st.clockShowSeconds, accent)}
-        ${toggleRow('agy-clk-date', 'Hiển thị thứ & ngày tháng', '', st.clockShowDate, accent)}
-        ${sliderRow('agy-clk-size', 'Cỡ chữ đồng hồ', 14, 64, st.clockSize, 'px', accent)}
-        ${sliderRow('agy-clk-opa', 'Độ rõ đồng hồ', 30, 100, st.clockOpacity, '%', accent)}
-      `)}
+      </div>
     `;
 
     body.querySelector('#agy-clk-en')?.addEventListener('change', (e) => { applyTheme({ clockEnabled: e.target.checked }); renderActiveTab(); });
     body.querySelector('#agy-clk-autohide')?.addEventListener('change', (e) => { applyTheme({ clockAutoHideWe: e.target.checked }); renderActiveTab(); });
-    body.querySelectorAll('.agy-clk-pos').forEach((b) => b.addEventListener('click', () => { applyTheme({ clockPosition: b.dataset.pos }); renderActiveTab(); }));
-    body.querySelectorAll('.agy-clk-style').forEach((b) => b.addEventListener('click', () => { applyTheme({ clockStyle: b.dataset.style }); renderActiveTab(); }));
     body.querySelector('#agy-clk-24h')?.addEventListener('change', (e) => applyTheme({ clockFormat24: e.target.checked }));
     body.querySelector('#agy-clk-sec')?.addEventListener('change', (e) => applyTheme({ clockShowSeconds: e.target.checked }));
     body.querySelector('#agy-clk-date')?.addEventListener('change', (e) => applyTheme({ clockShowDate: e.target.checked }));
+    body.querySelectorAll('.agy-clk-pos').forEach((b) => b.addEventListener('click', () => { applyTheme({ clockPosition: b.dataset.pos }); renderActiveTab(); }));
+    body.querySelectorAll('.agy-clk-style').forEach((b) => b.addEventListener('click', () => { applyTheme({ clockStyle: b.dataset.style }); renderActiveTab(); }));
     body.querySelector('#agy-clk-size')?.addEventListener('input', (e) => {
       const v = parseInt(e.target.value, 10);
       body.querySelector('#agy-clk-size-val').textContent = `${v}px`;
@@ -879,39 +1020,35 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
 
   function renderChatTab(body, st, accent) {
     body.innerHTML = `
-      ${cardBox('Thanh Chat (Composer)', 'Tùy chỉnh khung nhập liệu trực tiếp mà không ảnh hưởng phím tắt.', `
-        <div style="margin-bottom:10px;">
-          <div style="font-size:12px;color:#d4d4d8;margin-bottom:5px;">Kiểu khung Composer</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-            ${Object.entries(INPUT_STYLES).map(([k, item]) => `
-              <button type="button" class="agy-input-pick" data-style="${k}" style="text-align:left;padding:7px 9px;border-radius:8px;cursor:pointer;border:1px solid ${st.inputStyle === k ? accent : 'rgba(255,255,255,0.12)'};background:${st.inputStyle === k ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.28)'};">
-                <div style="font-size:12px;font-weight:600;color:#ffffff;">${escapeHtml(item.label)}</div>
-              </button>
-            `).join('')}
+      <div class="agy-tab-pane">
+        <div class="agy-apple-section-title">Khung Thanh Chat (Composer)</div>
+        <div class="agy-apple-group">
+          <div class="agy-apple-row" style="flex-direction:column;align-items:stretch;gap:7px;">
+            <span style="font-size:12px;color:rgba(235,235,245,0.68);">Kiểu viền</span>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              ${Object.entries(INPUT_STYLES).map(([k, item]) => `<button type="button" class="agy-pill-btn agy-input-pick ${st.inputStyle === k ? 'is-primary' : ''}" data-style="${k}" style="border-radius:9px;padding:7px 9px;text-align:left;">${escapeHtml(item.label)}</button>`).join('')}
+            </div>
           </div>
-        </div>
-        <div style="margin-bottom:10px;">
-          <div style="font-size:12px;color:#d4d4d8;margin-bottom:5px;">Độ rộng Thanh Chat</div>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
-            ${[['compact', 'Gọn (680px)'], ['normal', 'Chuẩn (860px)'], ['wide', 'Rộng (100%)']].map(([w, l]) => `
-              <button type="button" class="agy-comp-w" data-w="${w}" style="padding:6px 6px;border-radius:8px;font-size:11.5px;cursor:pointer;border:1px solid ${st.composerWidth === w ? accent : 'rgba(255,255,255,0.12)'};background:${st.composerWidth === w ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.28)'};color:${st.composerWidth === w ? '#ffffff' : '#a1a1aa'};">${l}</button>
-            `).join('')}
+          <div class="agy-apple-row" style="flex-direction:column;align-items:stretch;gap:7px;">
+            <span style="font-size:12px;color:rgba(235,235,245,0.68);">Độ rộng Thanh Chat</span>
+            <div class="agy-seg">
+              ${[['compact', 'Gọn (680px)'], ['normal', 'Chuẩn'], ['wide', 'Toàn chiều rộng']].map(([w, l]) => `<button type="button" class="agy-seg-btn agy-comp-w ${st.composerWidth === w ? 'is-active' : ''}" data-w="${w}">${l}</button>`).join('')}
+            </div>
           </div>
+          ${appleSliderRow('agy-comp-rad', 'Bo góc Thanh Chat', 4, 28, st.composerRadius, 'px')}
+          ${appleSliderRow('agy-comp-opa', 'Độ đục nền Thanh Chat', 20, 98, st.composerOpacity, '%')}
+          ${iosToggleRow('agy-comp-glow', 'Phát sáng viền (Glow)', '', st.composerGlow)}
         </div>
-        ${sliderRow('agy-comp-rad', 'Bo góc Thanh Chat', 4, 28, st.composerRadius, 'px', accent)}
-        ${sliderRow('agy-comp-opa', 'Độ đục nền Thanh Chat', 20, 98, st.composerOpacity, '%', accent)}
-        ${toggleRow('agy-comp-glow', 'Phát sáng viền (Glow)', 'Tạo quầng sáng quanh thanh chat & bong bóng', st.composerGlow, accent)}
-      `)}
 
-      ${cardBox('Màu nhấn toàn cục (Accent Color)', 'Đổi màu viền, nút và hiệu ứng Neon đồng bộ toàn bộ giao diện.', `
-        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
-          ${ACCENT_PRESETS.map((hex) => `
-            <button type="button" class="agy-acc-pick" data-hex="${hex}" style="width:26px;height:26px;border-radius:9999px;background:${hex};border:2px solid ${st.accentColor.toLowerCase() === hex ? '#ffffff' : 'transparent'};cursor:pointer;"></button>
-          `).join('')}
-          <input id="agy-acc-custom" type="color" value="${/^#[0-9a-f]{6}$/i.test(st.accentColor) ? st.accentColor : accent}" title="Chọn màu bất kỳ" style="width:28px;height:28px;border:none;background:none;cursor:pointer;padding:0;" />
-          <button id="agy-acc-reset" type="button" style="padding:4px 8px;border-radius:6px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#d4d4d8;font-size:11px;cursor:pointer;">Theo Preset</button>
+        <div class="agy-apple-section-title">Màu nhấn toàn cục (Accent)</div>
+        <div class="agy-apple-group">
+          <div class="agy-apple-row" style="flex-wrap:wrap;gap:8px;justify-content:flex-start;">
+            ${ACCENT_PRESETS.map((hex) => `<button type="button" class="agy-acc-pick" data-hex="${hex}" style="width:26px;height:26px;border-radius:50%;background:${hex};border:2.5px solid ${st.accentColor.toLowerCase() === hex ? '#ffffff' : 'transparent'};cursor:pointer;transition:transform 0.14s ease;"></button>`).join('')}
+            <input id="agy-acc-custom" type="color" value="${/^#[0-9a-f]{6}$/i.test(st.accentColor) ? st.accentColor : accent}" style="width:28px;height:28px;border:none;background:none;cursor:pointer;padding:0;" />
+            <button id="agy-acc-reset" type="button" class="agy-pill-btn" style="margin-left:auto;">Theo Preset</button>
+          </div>
         </div>
-      `)}
+      </div>
     `;
 
     body.querySelectorAll('.agy-input-pick').forEach((b) => b.addEventListener('click', () => { applyTheme({ inputStyle: b.dataset.style }); renderActiveTab(); }));
@@ -928,7 +1065,7 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     });
     body.querySelector('#agy-comp-glow')?.addEventListener('change', (e) => applyTheme({ composerGlow: e.target.checked }));
     body.querySelectorAll('.agy-acc-pick').forEach((b) => b.addEventListener('click', () => { applyTheme({ accentColor: b.dataset.hex }); renderShell(); }));
-    body.querySelector('#agy-acc-custom')?.addEventListener('input', (e) => { applyTheme({ accentColor: e.target.value }, { debounceSave: true }); });
+    body.querySelector('#agy-acc-custom')?.addEventListener('input', (e) => applyTheme({ accentColor: e.target.value }, { debounceSave: true }));
     body.querySelector('#agy-acc-reset')?.addEventListener('click', () => { applyTheme({ accentColor: '' }); renderShell(); });
   }
 
@@ -937,155 +1074,160 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
     const effAgentAv = st.agentAvatar === 'none' ? '' : (st.agentAvatar || mainTheme.agentAvatar || '');
 
     body.innerHTML = `
-      ${cardBox('Tin nhắn, Thẻ AI & Sidebar', 'Cân chỉnh độ dễ đọc và độ trong suốt từng lớp giao diện.', `
-        ${sliderRow('agy-bub-rad', 'Bo góc Bong bóng & Thẻ AI', 4, 24, st.bubbleRadius, 'px', accent)}
-        ${sliderRow('agy-ai-opa', 'Độ đục nền Thẻ trả lời AI', 25, 95, st.aiCardOpacity, '%', accent)}
-        ${sliderRow('agy-chat-fs', 'Cỡ chữ nội dung Chat', 13, 18, st.chatFontSize, 'px', accent)}
-        ${sliderRow('agy-side-opa', 'Độ đục nền Sidebar', 20, 95, st.sidebarOpacity, '%', accent)}
-        ${toggleRow('agy-orn-toggle', 'Hiển thị Sticker & Hoa văn góc', 'Tắt để khung chat và bong bóng tối giản nhất', st.showOrnaments, accent)}
-      `)}
-
-      ${cardBox('Phong cách Bong bóng User', '', `
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-          ${THEME_KEYS.map((name) => `
-            <button type="button" class="agy-bub-pick" data-name="${escapeHtml(name)}" style="padding:7px 9px;border-radius:8px;text-align:left;cursor:pointer;border:1px solid ${st.bubbleName === name ? accent : 'rgba(255,255,255,0.12)'};background:${st.bubbleName === name ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.28)'};color:#f4f4f5;font-size:12px;font-weight:${st.bubbleName === name ? '600' : '400'};">${escapeHtml(name)}</button>
-          `).join('')}
+      <div class="agy-tab-pane">
+        <div class="agy-apple-section-title">Tin nhắn, Thẻ AI & Sidebar</div>
+        <div class="agy-apple-group">
+          ${appleSliderRow('agy-bub-rad', 'Bo góc Bong bóng & Thẻ AI', 4, 24, st.bubbleRadius, 'px')}
+          ${appleSliderRow('agy-ai-opa', 'Độ đục nền Thẻ trả lời AI', 25, 95, st.aiCardOpacity, '%')}
+          ${appleSliderRow('agy-chat-fs', 'Cỡ chữ nội dung Chat', 13, 18, st.chatFontSize, 'px')}
+          ${appleSliderRow('agy-side-opa', 'Độ đục nền Sidebar', 20, 95, st.sidebarOpacity, '%')}
+          ${iosToggleRow('agy-orn-toggle', 'Sticker & Hoa văn góc', '', st.showOrnaments)}
         </div>
-      `)}
 
-      ${cardBox('Ảnh đại diện Chat (Avatar)', 'Tự nén WebP nhẹ RAM.', `
-        <div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
-          <div style="display:flex;align-items:center;gap:7px;">
-            <div style="width:28px;height:28px;border-radius:${st.avatarRadius}%;border:1.5px solid ${accent};background:rgba(255,255,255,0.06) ${effUserAv ? `url('${sanitizeCssUrl(resolveMediaUrl(effUserAv))}') center/cover` : ''};display:flex;align-items:center;justify-content:center;font-size:10px;">${effUserAv ? '' : 'U'}</div>
-            <label style="padding:4px 8px;border-radius:6px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);font-size:11.5px;cursor:pointer;">User<input id="agy-user-av-up" type="file" accept="image/*" style="display:none;" /></label>
-            <button id="agy-user-av-off" type="button" style="padding:4px 7px;border-radius:6px;background:none;border:1px solid rgba(255,255,255,0.14);color:#a1a1aa;font-size:11px;cursor:pointer;">Tắt</button>
-          </div>
-          <div style="display:flex;align-items:center;gap:7px;">
-            <div style="width:28px;height:28px;border-radius:${st.avatarRadius}%;border:1.5px solid ${accent};background:rgba(255,255,255,0.06) ${effAgentAv ? `url('${sanitizeCssUrl(resolveMediaUrl(effAgentAv))}') center/cover` : ''};display:flex;align-items:center;justify-content:center;font-size:10px;">${effAgentAv ? '' : 'AI'}</div>
-            <label style="padding:4px 8px;border-radius:6px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);font-size:11.5px;cursor:pointer;">Agent<input id="agy-agent-av-up" type="file" accept="image/*" style="display:none;" /></label>
-            <button id="agy-agent-av-off" type="button" style="padding:4px 7px;border-radius:6px;background:none;border:1px solid rgba(255,255,255,0.14);color:#a1a1aa;font-size:11px;cursor:pointer;">Tắt</button>
-          </div>
+        <div class="agy-apple-section-title">Phong cách Bong bóng User</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:14px;">
+          ${THEME_KEYS.map((name) => `<button type="button" class="agy-pill-btn agy-bub-pick ${st.bubbleName === name ? 'is-primary' : ''}" data-name="${escapeHtml(name)}" style="border-radius:10px;padding:8px 10px;text-align:left;">${escapeHtml(name)}</button>`).join('')}
         </div>
-        ${sliderRow('agy-av-sz', 'Kích thước Avatar', 22, 52, st.avatarSize, 'px', accent)}
-        ${sliderRow('agy-av-rd', 'Bo tròn Avatar', 0, 50, st.avatarRadius, '%', accent)}
-      `)}
+
+        <div class="agy-apple-section-title">Ảnh đại diện Chat (Avatar)</div>
+        <div class="agy-apple-group">
+          <div class="agy-apple-row">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <div style="width:30px;height:30px;border-radius:${st.avatarRadius}%;border:1.5px solid ${accent};background:rgba(255,255,255,0.08) ${effUserAv ? `url('${sanitizeCssUrl(resolveMediaUrl(effUserAv))}') center/cover` : ''};display:flex;align-items:center;justify-content:center;font-size:10px;">${effUserAv ? '' : 'U'}</div>
+              <span style="font-size:12.5px;">User</span>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <label class="agy-pill-btn">Đổi<input id="agy-user-av-up" type="file" accept="image/*" style="display:none;" /></label>
+              <button id="agy-user-av-off" type="button" class="agy-pill-btn">Tắt</button>
+            </div>
+          </div>
+          <div class="agy-apple-row">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <div style="width:30px;height:30px;border-radius:${st.avatarRadius}%;border:1.5px solid ${accent};background:rgba(255,255,255,0.08) ${effAgentAv ? `url('${sanitizeCssUrl(resolveMediaUrl(effAgentAv))}') center/cover` : ''};display:flex;align-items:center;justify-content:center;font-size:10px;">${effAgentAv ? '' : 'AI'}</div>
+              <span style="font-size:12.5px;">AI Agent</span>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <label class="agy-pill-btn">Đổi<input id="agy-agent-av-up" type="file" accept="image/*" style="display:none;" /></label>
+              <button id="agy-agent-av-off" type="button" class="agy-pill-btn">Tắt</button>
+            </div>
+          </div>
+          ${appleSliderRow('agy-av-sz', 'Kích thước Avatar', 22, 52, st.avatarSize, 'px')}
+          ${appleSliderRow('agy-av-rd', 'Bo tròn Avatar', 0, 50, st.avatarRadius, '%')}
+        </div>
+      </div>
     `;
 
-    body.querySelector('#agy-bub-rad')?.addEventListener('input', (e) => {
-      const v = parseInt(e.target.value, 10);
-      body.querySelector('#agy-bub-rad-val').textContent = `${v}px`;
-      applyTheme({ bubbleRadius: v }, { debounceSave: true });
-    });
-    body.querySelector('#agy-ai-opa')?.addEventListener('input', (e) => {
-      const v = parseInt(e.target.value, 10);
-      body.querySelector('#agy-ai-opa-val').textContent = `${v}%`;
-      applyTheme({ aiCardOpacity: v }, { debounceSave: true });
-    });
-    body.querySelector('#agy-chat-fs')?.addEventListener('input', (e) => {
-      const v = parseInt(e.target.value, 10);
-      body.querySelector('#agy-chat-fs-val').textContent = `${v}px`;
-      applyTheme({ chatFontSize: v }, { debounceSave: true });
-    });
-    body.querySelector('#agy-side-opa')?.addEventListener('input', (e) => {
-      const v = parseInt(e.target.value, 10);
-      body.querySelector('#agy-side-opa-val').textContent = `${v}%`;
-      applyTheme({ sidebarOpacity: v }, { debounceSave: true });
-    });
+    body.querySelector('#agy-bub-rad')?.addEventListener('input', (e) => { const v = parseInt(e.target.value, 10); body.querySelector('#agy-bub-rad-val').textContent = `${v}px`; applyTheme({ bubbleRadius: v }, { debounceSave: true }); });
+    body.querySelector('#agy-ai-opa')?.addEventListener('input', (e) => { const v = parseInt(e.target.value, 10); body.querySelector('#agy-ai-opa-val').textContent = `${v}%`; applyTheme({ aiCardOpacity: v }, { debounceSave: true }); });
+    body.querySelector('#agy-chat-fs')?.addEventListener('input', (e) => { const v = parseInt(e.target.value, 10); body.querySelector('#agy-chat-fs-val').textContent = `${v}px`; applyTheme({ chatFontSize: v }, { debounceSave: true }); });
+    body.querySelector('#agy-side-opa')?.addEventListener('input', (e) => { const v = parseInt(e.target.value, 10); body.querySelector('#agy-side-opa-val').textContent = `${v}%`; applyTheme({ sidebarOpacity: v }, { debounceSave: true }); });
     body.querySelector('#agy-orn-toggle')?.addEventListener('change', (e) => applyTheme({ showOrnaments: e.target.checked }));
     body.querySelectorAll('.agy-bub-pick').forEach((b) => b.addEventListener('click', () => { applyTheme({ bubbleName: b.dataset.name }); renderActiveTab(); }));
-    body.querySelector('#agy-user-av-up')?.addEventListener('change', (e) => {
-      const f = e.target.files?.[0];
-      if (f) compressAvatarFile(f, (u) => { applyTheme({ userAvatar: u }); renderActiveTab(); });
-    });
-    body.querySelector('#agy-agent-av-up')?.addEventListener('change', (e) => {
-      const f = e.target.files?.[0];
-      if (f) compressAvatarFile(f, (u) => { applyTheme({ agentAvatar: u }); renderActiveTab(); });
-    });
+    body.querySelector('#agy-user-av-up')?.addEventListener('change', (e) => { const f = e.target.files?.[0]; if (f) compressAvatarFile(f, (u) => { applyTheme({ userAvatar: u }); renderActiveTab(); }); });
+    body.querySelector('#agy-agent-av-up')?.addEventListener('change', (e) => { const f = e.target.files?.[0]; if (f) compressAvatarFile(f, (u) => { applyTheme({ agentAvatar: u }); renderActiveTab(); }); });
     body.querySelector('#agy-user-av-off')?.addEventListener('click', () => { applyTheme({ userAvatar: 'none' }); renderActiveTab(); });
     body.querySelector('#agy-agent-av-off')?.addEventListener('click', () => { applyTheme({ agentAvatar: 'none' }); renderActiveTab(); });
-    body.querySelector('#agy-av-sz')?.addEventListener('input', (e) => {
-      const v = parseInt(e.target.value, 10);
-      body.querySelector('#agy-av-sz-val').textContent = `${v}px`;
-      applyTheme({ avatarSize: v }, { debounceSave: true });
-    });
-    body.querySelector('#agy-av-rd')?.addEventListener('input', (e) => {
-      const v = parseInt(e.target.value, 10);
-      body.querySelector('#agy-av-rd-val').textContent = `${v}%`;
-      applyTheme({ avatarRadius: v }, { debounceSave: true });
-    });
+    body.querySelector('#agy-av-sz')?.addEventListener('input', (e) => { const v = parseInt(e.target.value, 10); body.querySelector('#agy-av-sz-val').textContent = `${v}px`; applyTheme({ avatarSize: v }, { debounceSave: true }); });
+    body.querySelector('#agy-av-rd')?.addEventListener('input', (e) => { const v = parseInt(e.target.value, 10); body.querySelector('#agy-av-rd-val').textContent = `${v}%`; applyTheme({ avatarRadius: v }, { debounceSave: true }); });
   }
 
-  function renderFxTab(body, st, accent) {
+  function renderFxTab(body, st) {
     const voices = getMediaLibrary('audio');
     body.innerHTML = `
-      ${cardBox('Hiệu ứng & Màn hình khởi động', '', `
-        ${toggleRow('agy-fx-boot', 'Boot Intro + Voice', '', st.bootIntro, accent)}
-        ${toggleRow('agy-fx-sketch', 'Hiệu ứng Vẽ nét → Loang màu', '', st.sketchReveal, accent)}
-        ${toggleRow('agy-fx-greet', 'Câu chào Custom (Font Mali)', '', st.tawaGreeting, accent)}
-        ${toggleRow('agy-fx-tvoice', 'Voice báo hoàn thành Task', '', st.taskVoiceEnabled, accent)}
-        <div style="display:flex;gap:6px;margin-top:8px;">
-          <button id="agy-replay-boot" type="button" style="flex:1;padding:6px;border-radius:7px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#f4f4f5;font-size:11.5px;cursor:pointer;">Replay Intro</button>
-          <button id="agy-replay-rev" type="button" style="flex:1;padding:6px;border-radius:7px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#f4f4f5;font-size:11.5px;cursor:pointer;">Replay Vẽ Nền</button>
-        </div>
-      `)}
-
-      ${cardBox('Voice xong Task & Câu chào', '', `
-        ${sliderRow('agy-tv-vol', 'Âm lượng Voice', 0, 100, st.taskVoiceVol, '%', accent)}
-        <div style="display:flex;gap:6px;margin-bottom:8px;">
-          <button id="agy-tv-test" type="button" style="padding:5px 9px;border-radius:7px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#f4f4f5;font-size:11.5px;cursor:pointer;">🎲 Test Voice</button>
-          <label style="padding:5px 9px;border-radius:7px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#f4f4f5;font-size:11.5px;cursor:pointer;">+ Thêm Voice<input id="agy-tv-up" type="file" multiple accept="audio/*" style="display:none;" /></label>
-        </div>
-        ${voices.length ? `<div style="display:flex;flex-direction:column;gap:4px;max-height:90px;overflow-y:auto;margin-bottom:10px;">
-          ${voices.map((v) => `
-            <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 8px;border-radius:6px;background:rgba(0,0,0,0.3);font-size:11.5px;">
-              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(v.name || deriveMediaName(v.url))}</span>
-              <button type="button" class="agy-tv-del" data-url="${escapeHtml(v.url)}" style="background:none;border:none;color:#fca5a5;cursor:pointer;">✕</button>
+      <div class="agy-tab-pane">
+        <div class="agy-apple-section-title">Tự động cập nhật (Auto-Rollback)</div>
+        <div class="agy-apple-group">
+          <div class="agy-apple-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+            <div style="font-size:12px;color:rgba(235,235,245,0.78);line-height:1.45;">
+              ${weState.updateInfo
+                ? (weState.updateInfo.updateAvailable
+                  ? `Có bản mới <b>${escapeHtml(weState.updateInfo.remoteCommit || '')}</b> — ${escapeHtml(weState.updateInfo.latestSummary || '')}`
+                  : (weState.updateInfo.reason ? escapeHtml(weState.updateInfo.reason) : `Đang ở bản mới nhất (${escapeHtml(weState.updateInfo.currentCommit || weState.updateInfo.version || 'v2')}) ✓`))
+                : 'Sao lưu tự động config & dist trước khi cập nhật, tự hoàn tác nếu gặp lỗi.'}
             </div>
-          `).join('')}
-        </div>` : ''}
-        <textarea id="agy-greet-txt" rows="3" placeholder="Câu chào riêng (mỗi dòng 1 câu)..." style="width:100%;background:rgba(0,0,0,0.38);color:#f4f4f5;border:1px solid rgba(255,255,255,0.14);border-radius:7px;padding:7px;font-size:11.5px;resize:vertical;">${escapeHtml((st.customGreetings || []).join('\n'))}</textarea>
-        <div style="display:flex;justify-content:flex-end;margin-top:6px;">
-          <button id="agy-greet-save" type="button" style="padding:5px 11px;border-radius:7px;background:${accent};color:#090d16;font-weight:600;font-size:11.5px;border:none;cursor:pointer;">Lưu câu chào</button>
+            <div style="display:flex;gap:7px;">
+              <button id="agy-upd-check" type="button" class="agy-pill-btn" style="flex:1;" ${weState.updating ? 'disabled' : ''}>Kiểm tra bản mới</button>
+              <button id="agy-upd-apply" type="button" class="agy-pill-btn ${(weState.updateInfo && weState.updateInfo.updateAvailable) ? 'is-primary' : ''}" style="flex:1;" ${(weState.updating || !(weState.updateInfo && weState.updateInfo.updateAvailable)) ? 'disabled' : ''}>Cập nhật an toàn</button>
+            </div>
+          </div>
         </div>
-      `)}
 
-      ${cardBox('Tự động cập nhật (Auto-Update + Rollback)', 'Tự động sao lưu config & dist trước khi cập nhật; tự hoàn tác nếu gặp lỗi để không xung đột Antigravity.', `
-        <div id="agy-upd-info" style="font-size:11.5px;color:#d4d4d8;margin-bottom:8px;line-height:1.45;">
-          ${weState.updateInfo
-            ? (weState.updateInfo.updateAvailable
-              ? `Có phiên bản mới <b>${escapeHtml(weState.updateInfo.remoteCommit || '')}</b> (hiện tại: ${escapeHtml(weState.updateInfo.currentCommit || '')}) — ${escapeHtml(weState.updateInfo.latestSummary || '')}`
-              : (weState.updateInfo.reason ? escapeHtml(weState.updateInfo.reason) : `Đang ở bản mới nhất (${escapeHtml(weState.updateInfo.currentCommit || weState.updateInfo.version || 'v1')}) ✓`))
-            : 'Bấm "Kiểm tra bản mới" để đối chiếu với GitHub.'}
+        <div class="agy-apple-section-title">Hiệu ứng & Âm thanh</div>
+        <div class="agy-apple-group">
+          ${iosToggleRow('agy-fx-boot', 'Boot Intro + Voice', '', st.bootIntro)}
+          ${iosToggleRow('agy-fx-sketch', 'Hiệu ứng Vẽ nét → Loang màu', '', st.sketchReveal)}
+          ${iosToggleRow('agy-fx-greet', 'Câu chào Custom (Font Mali)', '', st.tawaGreeting)}
+          ${iosToggleRow('agy-fx-tvoice', 'Voice báo xong Task', '', st.taskVoiceEnabled)}
+          ${appleSliderRow('agy-tv-vol', 'Âm lượng Voice', 0, 100, st.taskVoiceVol, '%')}
+          <div class="agy-apple-row" style="gap:6px;flex-wrap:wrap;">
+            <button id="agy-replay-boot" type="button" class="agy-pill-btn">Replay Intro</button>
+            <button id="agy-replay-rev" type="button" class="agy-pill-btn">Replay Vẽ Nền</button>
+            <button id="agy-tv-test" type="button" class="agy-pill-btn">🎲 Test Voice</button>
+            <label class="agy-pill-btn">+ Voice<input id="agy-tv-up" type="file" multiple accept="audio/*" style="display:none;" /></label>
+          </div>
+          ${voices.length ? `<div class="agy-apple-row" style="flex-direction:column;align-items:stretch;gap:5px;">
+            ${voices.map((v) => `<div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:rgba(235,235,245,0.75);"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(v.name || deriveMediaName(v.url))}</span><button type="button" class="agy-tv-del" data-url="${escapeHtml(v.url)}" style="background:none;border:none;color:#ff6961;cursor:pointer;">✕</button></div>`).join('')}
+          </div>` : ''}
         </div>
-        <div style="display:flex;gap:6px;">
-          <button id="agy-upd-check" type="button" ${weState.updating ? 'disabled' : ''} style="flex:1;padding:6px;border-radius:7px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);color:#f4f4f5;font-size:11.5px;cursor:pointer;">Kiểm tra bản mới</button>
-          <button id="agy-upd-apply" type="button" ${(weState.updating || !(weState.updateInfo && weState.updateInfo.updateAvailable)) ? 'disabled' : ''} style="flex:1;padding:6px;border-radius:7px;background:${(weState.updateInfo && weState.updateInfo.updateAvailable) ? accent : 'rgba(255,255,255,0.06)'};color:${(weState.updateInfo && weState.updateInfo.updateAvailable) ? '#090d16' : '#71717a'};font-weight:600;font-size:11.5px;border:none;cursor:${(weState.updateInfo && weState.updateInfo.updateAvailable) ? 'pointer' : 'not-allowed'};">Cập nhật an toàn</button>
-        </div>
-      `)}
 
-      ${cardBox('Sao lưu JSON & Khôi phục', '', `
-        <div style="display:flex;gap:6px;margin-bottom:8px;">
-          <button id="agy-exp-json" type="button" style="flex:1;padding:6px;border-radius:7px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#f4f4f5;font-size:11.5px;cursor:pointer;">Export JSON</button>
-          <button id="agy-reset-all" type="button" style="flex:1;padding:6px;border-radius:7px;background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;font-size:11.5px;cursor:pointer;">Reset mặc định</button>
+        <div class="agy-apple-section-title">Câu chào & Sao lưu JSON</div>
+        <div class="agy-apple-group">
+          <div class="agy-apple-row" style="flex-direction:column;align-items:stretch;gap:7px;">
+            <textarea id="agy-greet-txt" rows="2" placeholder="Câu chào riêng (mỗi dòng 1 câu)..." style="width:100%;background:rgba(0,0,0,0.3);color:#fff;border:1px solid rgba(255,255,255,0.1);border-radius:9px;padding:8px;font-size:12px;resize:vertical;outline:none;">${escapeHtml((st.customGreetings || []).join('\n'))}</textarea>
+            <div style="display:flex;justify-content:flex-end;">
+              <button id="agy-greet-save" type="button" class="agy-pill-btn is-primary">Lưu câu chào</button>
+            </div>
+          </div>
+          <div class="agy-apple-row" style="flex-direction:column;align-items:stretch;gap:7px;">
+            <textarea id="agy-imp-txt" rows="2" placeholder="Dán JSON cấu hình để Import..." style="width:100%;background:rgba(0,0,0,0.3);color:#fff;border:1px solid rgba(255,255,255,0.1);border-radius:9px;padding:8px;font-family:monospace;font-size:11px;resize:vertical;outline:none;"></textarea>
+            <div style="display:flex;gap:6px;">
+              <button id="agy-exp-json" type="button" class="agy-pill-btn" style="flex:1;">Export JSON</button>
+              <button id="agy-imp-apply" type="button" class="agy-pill-btn" style="flex:1;">Import JSON</button>
+              <button id="agy-reset-all" type="button" class="agy-pill-btn" style="border-color:rgba(255,69,58,0.4);background:rgba(255,69,58,0.14);color:#ff6961;">Reset</button>
+            </div>
+          </div>
         </div>
-        <textarea id="agy-imp-txt" rows="3" placeholder="Dán JSON cấu hình vào đây để Import..." style="width:100%;background:rgba(0,0,0,0.38);color:#f4f4f5;border:1px solid rgba(255,255,255,0.14);border-radius:7px;padding:7px;font-family:monospace;font-size:11px;resize:vertical;"></textarea>
-        <div style="display:flex;justify-content:flex-end;margin-top:6px;">
-          <button id="agy-imp-apply" type="button" style="padding:5px 11px;border-radius:7px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.2);color:#ffffff;font-size:11.5px;cursor:pointer;">Apply JSON</button>
-        </div>
-      `)}
+      </div>
     `;
 
+    body.querySelector('#agy-upd-check')?.addEventListener('click', async () => {
+      const b = mediaBase();
+      if (!b) return;
+      setStatusMsg('Đang kiểm tra bản cập nhật...');
+      try {
+        const resp = await fetch(`${b}/we/update_check`);
+        const info = await resp.json();
+        weState.updateInfo = info;
+        setStatusMsg(info.updateAvailable ? `Có bản mới (${info.remoteCommit})!` : 'Đang ở bản mới nhất ✓');
+        renderActiveTab();
+      } catch (err) { setStatusMsg(`Lỗi kiểm tra: ${err.message}`); }
+    });
+    body.querySelector('#agy-upd-apply')?.addEventListener('click', async () => {
+      const b = mediaBase();
+      if (!b) return;
+      weState.updating = true;
+      setStatusMsg('Đang sao lưu & cập nhật an toàn (Auto-Rollback)...');
+      renderActiveTab();
+      try {
+        const resp = await fetch(`${b}/we/update_apply`, { method: 'POST' });
+        const info = await resp.json();
+        weState.updating = false;
+        if (info && info.ok) {
+          weState.updateInfo = { ...weState.updateInfo, updateAvailable: false, currentCommit: info.newCommit };
+          setStatusMsg(info.message || 'Cập nhật hoàn tất ✓');
+        } else {
+          setStatusMsg(`Thất bại${info && info.rolledBack ? ' (đã Rollback an toàn)' : ''}: ${(info && info.error) || 'Unknown'}`);
+        }
+        renderActiveTab();
+      } catch (err) { weState.updating = false; setStatusMsg(`Lỗi: ${err.message}`); renderActiveTab(); }
+    });
     body.querySelector('#agy-fx-boot')?.addEventListener('change', (e) => applyTheme({ bootIntro: e.target.checked }));
     body.querySelector('#agy-fx-sketch')?.addEventListener('change', (e) => applyTheme({ sketchReveal: e.target.checked }));
     body.querySelector('#agy-fx-greet')?.addEventListener('change', (e) => applyTheme({ tawaGreeting: e.target.checked }));
     body.querySelector('#agy-fx-tvoice')?.addEventListener('change', (e) => applyTheme({ taskVoiceEnabled: e.target.checked }));
+    body.querySelector('#agy-tv-vol')?.addEventListener('input', (e) => { const v = parseInt(e.target.value, 10); body.querySelector('#agy-tv-vol-val').textContent = `${v}%`; applyTheme({ taskVoiceVol: v }, { debounceSave: true }); });
     body.querySelector('#agy-replay-boot')?.addEventListener('click', () => { closeDrawer(); mountBootSequence(true); });
-    body.querySelector('#agy-replay-rev')?.addEventListener('click', () => { closeDrawer(); setTimeout(() => triggerSketchBloomReveal(false), 120); });
-    body.querySelector('#agy-tv-vol')?.addEventListener('input', (e) => {
-      const v = parseInt(e.target.value, 10);
-      body.querySelector('#agy-tv-vol-val').textContent = `${v}%`;
-      applyTheme({ taskVoiceVol: v }, { debounceSave: true });
-    });
+    body.querySelector('#agy-replay-rev')?.addEventListener('click', () => { closeDrawer(); setTimeout(() => triggerSketchBloomReveal(false), 180); });
     body.querySelector('#agy-tv-test')?.addEventListener('click', () => playRandomTaskVoice(true));
     body.querySelector('#agy-tv-up')?.addEventListener('change', async (e) => {
       for (const f of Array.from(e.target.files || [])) {
@@ -1101,43 +1243,6 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
       applyTheme({ customGreetings: lines });
       syncEmptyGreeting();
       setStatusMsg(`Đã lưu ${lines.length} câu chào ✓`);
-    });
-    body.querySelector('#agy-upd-check')?.addEventListener('click', async () => {
-      const b = mediaBase();
-      if (!b) return;
-      setStatusMsg('Đang kiểm tra bản cập nhật từ GitHub...');
-      try {
-        const resp = await fetch(`${b}/we/update_check`);
-        const info = await resp.json();
-        weState.updateInfo = info;
-        setStatusMsg(info.updateAvailable ? `Có bản cập nhật mới (${info.remoteCommit})!` : 'Đang dùng bản mới nhất ✓');
-        renderActiveTab();
-      } catch (err) {
-        setStatusMsg(`Lỗi kiểm tra cập nhật: ${err.message}`);
-      }
-    });
-    body.querySelector('#agy-upd-apply')?.addEventListener('click', async () => {
-      const b = mediaBase();
-      if (!b) return;
-      weState.updating = true;
-      setStatusMsg('Đang sao lưu & cập nhật an toàn (có Auto-Rollback)...');
-      renderActiveTab();
-      try {
-        const resp = await fetch(`${b}/we/update_apply`, { method: 'POST' });
-        const info = await resp.json();
-        weState.updating = false;
-        if (info && info.ok) {
-          weState.updateInfo = { ...weState.updateInfo, updateAvailable: false, currentCommit: info.newCommit };
-          setStatusMsg(info.message || 'Cập nhật hoàn tất ✓');
-        } else {
-          setStatusMsg(`Cập nhật thất bại${info && info.rolledBack ? ' (đã tự Rollback an toàn)' : ''}: ${(info && info.error) || 'Unknown error'}`);
-        }
-        renderActiveTab();
-      } catch (err) {
-        weState.updating = false;
-        setStatusMsg(`Lỗi cập nhật: ${err.message}`);
-        renderActiveTab();
-      }
     });
     body.querySelector('#agy-exp-json')?.addEventListener('click', () => {
       const json = JSON.stringify(getState(), null, 2);
@@ -1163,21 +1268,16 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
           'glassBlur', 'avatarSize', 'avatarRadius', 'bootIntro', 'sketchReveal', 'tawaGreeting'
         ];
         const safeObj = {};
-        for (const k of allowedKeys) {
-          if (parsed[k] !== undefined) safeObj[k] = parsed[k];
-        }
+        for (const k of allowedKeys) { if (parsed[k] !== undefined) safeObj[k] = parsed[k]; }
         if (typeof safeObj.customWeb === 'string' && safeObj.customWeb.trim() !== '') {
-          const cw = safeObj.customWeb.trim();
-          if (!/^(?:we\/file\/|https?:\/\/127\.0\.0\.1:\d+\/we\/file\/)/i.test(cw)) {
+          if (!/^(?:we\/file\/|https?:\/\/127\.0\.0\.1:\d+\/we\/file\/)/i.test(safeObj.customWeb.trim())) {
             throw new Error('customWeb chỉ chấp nhận đường dẫn Wallpaper Engine cục bộ');
           }
         }
         applyTheme(safeObj);
         setStatusMsg('Đã áp dụng cấu hình JSON ✓');
         renderShell();
-      } catch (err) {
-        setStatusMsg(`Lỗi JSON: ${err.message}`);
-      }
+      } catch (err) { setStatusMsg(`Lỗi JSON: ${err.message}`); }
     });
     body.querySelector('#agy-reset-all')?.addEventListener('click', () => {
       [
@@ -1198,7 +1298,7 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
       window.__AGY_INITIAL_CONFIG__ = {};
       if (typeof invalidateStateCache === 'function') invalidateStateCache();
       if (typeof triggerSafeFallback === 'function') triggerSafeFallback('Full Reset');
-      setStatusMsg('Đã reset toàn bộ cấu hình về mặc định ✓');
+      setStatusMsg('Đã reset toàn bộ cấu hình ✓');
       renderShell();
     });
   }
