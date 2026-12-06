@@ -76,6 +76,7 @@
   const STORAGE_CHAT_FONT_SIZE = 'agy_chat_font_size_v3';
   const STORAGE_SIDEBAR_OPACITY = 'agy_sidebar_opacity_v3';
   const STORAGE_SHOW_ORNAMENTS = 'agy_show_ornaments_v3';
+  const STORAGE_LANGUAGE = 'agy_lang_v3';
   const STORAGE_SAVED_IMAGES = 'agy_saved_images_v3';
   const STORAGE_SAVED_VIDEOS = 'agy_saved_videos_v3';
   const STORAGE_TASK_VOICES = 'agy_task_voices_v3';
@@ -416,6 +417,8 @@
     const chatFontSize = readNum(STORAGE_CHAT_FONT_SIZE, 'chatFontSize', 13, 18, 14);
     const sidebarOpacity = readNum(STORAGE_SIDEBAR_OPACITY, 'sidebarOpacity', 20, 95, 68);
     const showOrnaments = readBool(STORAGE_SHOW_ORNAMENTS, { key: 'showOrnaments', val: true });
+    const rawLang = localStorage.getItem(STORAGE_LANGUAGE) || init.language || 'en';
+    const language = ['en', 'vi', 'ja', 'ko', 'zh', 'es'].includes(rawLang) ? rawLang : 'en';
     const savedImages = getMediaLibrary('image', init, customWp);
     const savedVideos = getMediaLibrary('video', init, customVideo);
     const taskVoices = getMediaLibrary('audio', init, '');
@@ -450,7 +453,7 @@
       clockEnabled, clockAutoHideWe, clockPosition, clockFormat24, clockShowSeconds,
       clockShowDate, clockStyle, clockSize, clockOpacity,
       composerRadius, composerOpacity, composerWidth, accentColor, composerGlow,
-      bubbleRadius, aiCardOpacity, chatFontSize, sidebarOpacity, showOrnaments,
+      bubbleRadius, aiCardOpacity, chatFontSize, sidebarOpacity, showOrnaments, language,
       savedImages, savedVideos,
       taskVoices, taskVoiceEnabled, taskVoiceVol, customGreetings,
       userAvatar, agentAvatar, glassBlur, avatarSize, avatarRadius,
@@ -917,10 +920,14 @@
     const mm = String(now.getMinutes()).padStart(2, '0');
     const ss = String(now.getSeconds()).padStart(2, '0');
     const time = st.clockShowSeconds ? `${hh}:${mm}:${ss}${suffix}` : `${hh}:${mm}${suffix}`;
-    const days = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
-    const dd = String(now.getDate()).padStart(2, '0');
-    const mo = String(now.getMonth() + 1).padStart(2, '0');
-    const date = `${days[now.getDay()]}, ${dd}/${mo}/${now.getFullYear()}`;
+    const localeMap = { en: 'en-US', vi: 'vi-VN', ja: 'ja-JP', ko: 'ko-KR', zh: 'zh-CN', es: 'es-ES' };
+    const loc = localeMap[st.language] || 'en-US';
+    let date = '';
+    try {
+      date = new Intl.DateTimeFormat(loc, { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }).format(now);
+    } catch (e) {
+      date = now.toLocaleDateString();
+    }
     return { time, date };
   }
 
@@ -1383,7 +1390,8 @@
         ['aiCardOpacity', STORAGE_AI_CARD_OPACITY],
         ['chatFontSize', STORAGE_CHAT_FONT_SIZE],
         ['sidebarOpacity', STORAGE_SIDEBAR_OPACITY],
-        ['showOrnaments', STORAGE_SHOW_ORNAMENTS]
+        ['showOrnaments', STORAGE_SHOW_ORNAMENTS],
+        ['language', STORAGE_LANGUAGE]
       ];
       for (const [prop, skey] of extraMap) {
         if (overrides[prop] !== undefined) {
@@ -2866,7 +2874,7 @@
     STORAGE_COMPOSER_RADIUS, STORAGE_COMPOSER_OPACITY, STORAGE_COMPOSER_WIDTH,
     STORAGE_ACCENT_COLOR, STORAGE_COMPOSER_GLOW, STORAGE_BUBBLE_RADIUS,
     STORAGE_AI_CARD_OPACITY, STORAGE_CHAT_FONT_SIZE, STORAGE_SIDEBAR_OPACITY,
-    STORAGE_SHOW_ORNAMENTS,
+    STORAGE_SHOW_ORNAMENTS, STORAGE_LANGUAGE,
     STORAGE_TASK_VOICE_ENABLED, STORAGE_TASK_VOICE_VOL, STORAGE_CUSTOM_GREETINGS,
     STORAGE_USER_AVATAR, STORAGE_AGENT_AVATAR, STORAGE_GLASS_BLUR,
     STORAGE_AVATAR_SIZE, STORAGE_AVATAR_RADIUS, STORAGE_BOOT_INTRO,

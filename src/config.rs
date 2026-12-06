@@ -24,6 +24,8 @@ pub fn migrate_config_map(map: &mut Map<String, Value>) {
             .or_insert(Value::Bool(true));
         map.entry("clockAutoHideWe".to_string())
             .or_insert(Value::Bool(true));
+        map.entry("language".to_string())
+            .or_insert(Value::String("en".to_string()));
         map.insert("schemaVersion".to_string(), Value::from(CURRENT_SCHEMA_VERSION));
     }
 }
