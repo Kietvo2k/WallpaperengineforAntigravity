@@ -592,18 +592,18 @@ window.__AGY_LAZY_STUDIO__ = function(ctx) {
       backdrop.style.cssText = 'position:fixed;inset:0;z-index:99999;pointer-events:none;display:flex;justify-content:flex-end;align-items:stretch;padding:12px;';
       backdrop.innerHTML = `
         <aside id="agy-custom-theme-modal-dialog" style="pointer-events:auto;width:430px;max-width:calc(100vw - 24px);height:calc(100vh - 24px);border-radius:18px;display:flex;flex-direction:column;background:rgba(18,20,28,0.96);border:1px solid rgba(255,255,255,0.13);box-shadow:0 24px 64px rgba(0,0,0,0.75), inset 0 1px 0 rgba(255,255,255,0.08);font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',system-ui,sans-serif;color:#f5f5f7;overflow:hidden;transition:width 0.24s cubic-bezier(0.22,1,0.36,1);">
-          <div id="agy-custom-theme-modal-header" style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px 12px 18px;border-bottom:1px solid rgba(255,255,255,0.07);gap:8px;flex-shrink:0;">
-            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-              <span style="font-size:15px;font-weight:700;color:#ffffff;letter-spacing:-0.02em;">Theme Studio</span>
-              <span id="agy-custom-theme-badge" style="font-size:10px;padding:2px 7px;border-radius:999px;font-weight:600;background:rgba(255,255,255,0.1);color:rgba(255,255,255,0.8);">v2</span>
+          <div id="agy-custom-theme-modal-header" style="display:flex;justify-content:space-between;align-items:center;padding:13px 14px 11px 16px;border-bottom:1px solid rgba(255,255,255,0.07);gap:6px;flex-shrink:0;">
+            <div style="display:flex;align-items:center;gap:6px;min-width:0;flex-shrink:0;">
+              <span style="font-size:14.5px;font-weight:700;color:#ffffff;letter-spacing:-0.02em;white-space:nowrap;">Theme Studio</span>
+              <span id="agy-custom-theme-badge" style="font-size:10px;padding:1.5px 6px;border-radius:999px;font-weight:600;background:rgba(255,255,255,0.1);color:rgba(255,255,255,0.8);white-space:nowrap;">v2</span>
             </div>
-            <div style="display:flex;align-items:center;gap:6px;">
-              <select id="agy-hdr-lang" title="Language" style="background:rgba(255,255,255,0.08);color:#f5f5f7;border:1px solid rgba(255,255,255,0.14);border-radius:999px;padding:4px 7px;font-size:11px;cursor:pointer;outline:none;">
-                ${LANG_OPTIONS.map(([code, name]) => `<option value="${code}" style="background:#161822;color:#f5f5f7;">🌐 ${code.toUpperCase()} · ${name}</option>`).join('')}
+            <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+              <select id="agy-hdr-lang" title="Language" style="background:rgba(255,255,255,0.08);color:#f5f5f7;border:1px solid rgba(255,255,255,0.14);border-radius:999px;padding:4px 6px;font-size:11px;font-weight:600;cursor:pointer;outline:none;max-width:62px;">
+                ${LANG_OPTIONS.map(([code, name]) => `<option value="${code}" style="background:#161822;color:#f5f5f7;">${code.toUpperCase()} · ${name}</option>`).join('')}
               </select>
-              <button id="agy-peek-wp-btn" type="button" class="agy-pill-btn">${t('peekBtn')}</button>
-              <button id="agy-drawer-wide-btn" type="button" class="agy-pill-btn" style="padding:5px 8px;" title="Expand / Compact">↔</button>
-              <button id="agy-theme-modal-close-btn" type="button" class="agy-pill-btn" style="padding:5px 9px;" title="Close (Esc)">✕</button>
+              <button id="agy-peek-wp-btn" type="button" class="agy-pill-btn" style="padding:4px 9px;">${t('peekBtn')}</button>
+              <button id="agy-drawer-wide-btn" type="button" class="agy-pill-btn" style="padding:4px 7px;" title="Expand / Compact">↔</button>
+              <button id="agy-theme-modal-close-btn" type="button" class="agy-pill-btn" style="padding:4px 8px;" title="Close (Esc)">✕</button>
             </div>
           </div>
           <div id="agy-studio-tabs" style="padding:10px 14px 8px 14px;flex-shrink:0;"></div>
