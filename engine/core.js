@@ -2901,12 +2901,21 @@
     const nodes = shell.querySelectorAll('[data-testid="agent-response"]');
     for (let i = 0; i < nodes.length; i++) {
       const el = nodes[i];
-      const hasText = Boolean((el.textContent || '').trim().length > 0);
-      const hasRich = hasText || Boolean(el.querySelector('img, svg, canvas, video, iframe, table, pre, button, [role="button"]'));
-      if (!hasRich) {
-        if (el.dataset.agyEmpty !== '1') el.dataset.agyEmpty = '1';
-      } else if (el.dataset.agyEmpty === '1') {
-        delete el.dataset.agyEmpty;
+      const wasHidden = el.dataset.agyEmpty === '1';
+      if (wasHidden) delete el.dataset.agyEmpty;
+      const visibleText = (el.innerText || '').trim();
+      let hasVisibleMedia = false;
+      if (!visibleText) {
+        const media = el.querySelectorAll('img, canvas, video, iframe, table, pre');
+        for (let j = 0; j < media.length; j++) {
+          if (media[j].getBoundingClientRect().height > 4) {
+            hasVisibleMedia = true;
+            break;
+          }
+        }
+      }
+      if (!visibleText && !hasVisibleMedia) {
+        el.dataset.agyEmpty = '1';
       }
     }
   }
