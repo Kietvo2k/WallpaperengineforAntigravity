@@ -1819,23 +1819,51 @@
         padding: 0 !important;
         box-shadow: none !important;
       }
-      .agy-shell [data-agy-status-pill="1"] {
-        display: inline-flex !important;
-        width: fit-content !important;
-        max-width: 100% !important;
-        margin-top: 4px !important;
-        padding: 5px 12px !important;
+      .agy-shell [data-testid="agent-response"][data-agy-has-footer="1"] {
+        border-bottom-left-radius: 0 !important;
+        border-bottom-right-radius: 0 !important;
+        border-bottom-width: 0 !important;
+        padding-bottom: 8px !important;
+      }
+      .agy-shell [data-agy-attached-footer="1"] {
+        display: block !important;
+        width: 100% !important;
+        margin: -2px 0 0 0 !important;
+        padding: 4px 16px 10px 16px !important;
         background: ${isLight ? `rgba(255, 255, 255, ${aiAlpha})` : `rgba(${overlayRgb}, ${aiAlpha})`} !important;
         border: 1px solid ${mainTheme.aiCardBorder || (isLight ? 'rgba(15, 23, 42, 0.12)' : 'rgba(255, 255, 255, 0.1)')} !important;
-        border-radius: ${Math.min(12, bubbleRadiusPx)}px !important;
-        box-shadow: ${isLight ? '0 2px 10px rgba(15, 23, 42, 0.08)' : '0 2px 10px rgba(0, 0, 0, 0.24)'} !important;
+        border-top-width: 0 !important;
+        border-radius: 0 0 ${bubbleRadiusPx}px ${bubbleRadiusPx}px !important;
+        box-shadow: ${isLight ? '0 4px 14px rgba(15, 23, 42, 0.08)' : '0 4px 14px rgba(0, 0, 0, 0.28)'} !important;
         backdrop-filter: none !important;
         box-sizing: border-box !important;
       }
-      .agy-shell [data-agy-status-pill="1"] :is(span, button, p) {
-        color: ${isLight ? uiInk : 'rgba(241, 245, 249, 0.92)'} !important;
+      .agy-shell [data-agy-attached-footer="1"] [data-testid="cascade-system-message-toolbar"] {
+        padding-left: 0 !important;
+        padding-right: 0 !important;
       }
-      .agy-shell [data-agy-status-pill="1"][data-agy-empty="1"] {
+      .agy-shell [data-agy-standalone-footer="1"] {
+        display: inline-flex !important;
+        width: fit-content !important;
+        max-width: 100% !important;
+        margin: 4px 0 0 0 !important;
+        padding: 6px 14px !important;
+        background: ${isLight ? `rgba(255, 255, 255, ${aiAlpha})` : `rgba(${overlayRgb}, ${aiAlpha})`} !important;
+        border: 1px solid ${mainTheme.aiCardBorder || (isLight ? 'rgba(15, 23, 42, 0.12)' : 'rgba(255, 255, 255, 0.1)')} !important;
+        border-radius: ${bubbleRadiusPx}px !important;
+        box-shadow: ${isLight ? '0 4px 14px rgba(15, 23, 42, 0.08)' : '0 4px 14px rgba(0, 0, 0, 0.28)'} !important;
+        backdrop-filter: none !important;
+        box-sizing: border-box !important;
+      }
+      .agy-shell [data-agy-standalone-footer="1"] [data-testid="cascade-system-message-toolbar"] {
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+      }
+      .agy-shell [data-agy-attached-footer="1"] :is(span, button, p),
+      .agy-shell [data-agy-standalone-footer="1"] :is(span, button, p) {
+        color: ${isLight ? uiInk : 'rgba(241, 245, 249, 0.88)'} !important;
+      }
+      .agy-shell [data-agy-empty="1"] {
         display: none !important;
       }
       .agy-shell [data-testid="agent-response"] .md-table-bleed,
@@ -2896,54 +2924,73 @@
     syncTaskCompletionVoice();
   }
 
+  function hasVisibleContent(root) {
+    if (!root) return false;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (!node.nodeValue || !node.nodeValue.trim()) continue;
+      const p = node.parentElement;
+      if (!p || p.closest('.sr-only')) continue;
+      const r = p.getBoundingClientRect();
+      if (r.width > 2 && r.height > 2) return true;
+    }
+    const media = root.querySelectorAll('img, canvas, video, iframe, table, pre, svg');
+    for (let i = 0; i < media.length; i++) {
+      const m = media[i];
+      if (m.closest('.sr-only')) continue;
+      const r = m.getBoundingClientRect();
+      if (r.width > 4 && r.height > 4) return true;
+    }
+    return false;
+  }
+
   function syncEmptyAgentResponses() {
     const shell = findActiveShell();
     if (!shell) return;
     const nodes = shell.querySelectorAll('[data-testid="agent-response"]');
     for (let i = 0; i < nodes.length; i++) {
       const el = nodes[i];
-      const wasHidden = el.dataset.agyEmpty === '1';
-      if (wasHidden) delete el.dataset.agyEmpty;
-      const visibleText = (el.innerText || '').trim();
-      let hasVisibleMedia = false;
-      if (!visibleText) {
-        const media = el.querySelectorAll('img, canvas, video, iframe, table, pre');
-        for (let j = 0; j < media.length; j++) {
-          if (media[j].getBoundingClientRect().height > 4) {
-            hasVisibleMedia = true;
-            break;
-          }
-        }
-      }
-      if (!visibleText && !hasVisibleMedia) {
+      if (el.dataset.agyEmpty === '1') delete el.dataset.agyEmpty;
+      const isVisible = hasVisibleContent(el);
+      if (!isVisible) {
         el.dataset.agyEmpty = '1';
       }
+
+      let hasAttached = false;
       let sib = el.nextElementSibling;
       while (sib) {
         if (sib.getAttribute('data-testid') === 'user-message' || sib.getAttribute('data-testid') === 'agent-response') {
           break;
         }
-        const target = sib.querySelector('[data-testid="cascade-system-message-toolbar"]') || sib;
-        if (target.dataset.agyEmpty === '1') delete target.dataset.agyEmpty;
-        const sibText = (target.innerText || '').trim();
-        let sibHasVisibleCtrl = false;
-        if (!sibText) {
-          const ctrls = target.querySelectorAll('button, svg');
-          for (let k = 0; k < ctrls.length; k++) {
-            const cr = ctrls[k].getBoundingClientRect();
-            if (cr.width > 4 && cr.height > 4) {
-              sibHasVisibleCtrl = true;
-              break;
-            }
-          }
+        // Clean legacy attribute if present
+        const oldToolbar = sib.querySelector('[data-agy-status-pill]');
+        if (oldToolbar) {
+          delete oldToolbar.dataset.agyStatusPill;
+          delete oldToolbar.dataset.agyEmpty;
         }
-        if (sibText || sibHasVisibleCtrl) {
-          target.dataset.agyStatusPill = '1';
+        if (sib.dataset.agyEmpty === '1') delete sib.dataset.agyEmpty;
+        const sibVisible = hasVisibleContent(sib);
+        if (sibVisible) {
+          if (isVisible && !hasAttached) {
+            sib.dataset.agyAttachedFooter = '1';
+            delete sib.dataset.agyStandaloneFooter;
+            hasAttached = true;
+          } else {
+            sib.dataset.agyStandaloneFooter = '1';
+            delete sib.dataset.agyAttachedFooter;
+          }
         } else {
-          delete target.dataset.agyStatusPill;
-          target.dataset.agyEmpty = '1';
+          delete sib.dataset.agyAttachedFooter;
+          delete sib.dataset.agyStandaloneFooter;
+          sib.dataset.agyEmpty = '1';
         }
         sib = sib.nextElementSibling;
+      }
+      if (hasAttached) {
+        el.dataset.agyHasFooter = '1';
+      } else {
+        delete el.dataset.agyHasFooter;
       }
     }
   }
