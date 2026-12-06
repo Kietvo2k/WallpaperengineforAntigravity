@@ -1829,6 +1829,14 @@
         box-sizing: border-box !important;
         overflow: hidden !important;
       }
+      .agy-shell [data-testid="agent-response"]:empty,
+      .agy-shell [data-testid="agent-response"][data-agy-empty="1"] {
+        display: none !important;
+        background: transparent !important;
+        border: none !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+      }
       .agy-shell [data-testid="agent-response"] .md-table-bleed,
       .agy-shell [data-testid="agent-response"] .md-table-host {
         width: 100% !important;
@@ -2882,8 +2890,25 @@
     hookShellMetrics(forceMetrics);
     syncMarkdownTableWrappers();
     syncEmptyGreeting();
+    syncEmptyAgentResponses();
     syncClockWidget();
     syncTaskCompletionVoice();
+  }
+
+  function syncEmptyAgentResponses() {
+    const shell = findActiveShell();
+    if (!shell) return;
+    const nodes = shell.querySelectorAll('[data-testid="agent-response"]');
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      const hasText = Boolean((el.textContent || '').trim().length > 0);
+      const hasRich = hasText || Boolean(el.querySelector('img, svg, canvas, video, iframe, table, pre, button, [role="button"]'));
+      if (!hasRich) {
+        if (el.dataset.agyEmpty !== '1') el.dataset.agyEmpty = '1';
+      } else if (el.dataset.agyEmpty === '1') {
+        delete el.dataset.agyEmpty;
+      }
+    }
   }
 
   function scheduleTick(mutations) {
